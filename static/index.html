@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Cyber-Attack & Live Network Radar</title>
+  <script src="https://unpkg.com/globe.gl"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #04070d;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', Consolas, monospace;
+      overflow: hidden;
+    }
+    #globeViz { width: 100vw; height: 100vh; }
+    .hud-header {
+      position: fixed;
+      top: 18px;
+      left: 22px;
+      z-index: 10;
+      background: rgba(10, 17, 30, 0.86);
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      border-radius: 10px;
+      padding: 14px 20px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.15);
+    }
+    .hud-header h1 {
+      font-size: 18px;
+      color: #00f0ff;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+    .hud-header p { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+    .stats-bar {
+      display: flex;
+      gap: 18px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .stat-box span { display: block; font-size: 10px; color: #64748b; text-transform: uppercase; }
+    .stat-box strong { font-size: 18px; color: #38bdf8; }
+    .stat-box.cti strong { color: #34d399; }
+    .stat-box.danger strong { color: #ff3b5c; }
+    .controls {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      z-index: 10;
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      background: rgba(15, 23, 42, 0.9);
+      color: #00f0ff;
+      border: 1px solid #00f0ff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: bold;
+      font-size: 12px;
+      letter-spacing: 0.6px;
+      transition: all 0.2s;
+    }
+    button:hover {
+      background: #00f0ff;
+      color: #04070d;
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.6);
+    }
+    button.attack-btn { border-color: #ff3b5c; color: #ff3b5c; }
+    button.attack-btn:hover, button.attack-btn.active {
+      background: #ff3b5c;
+      color: #ffffff;
+      box-shadow: 0 0 20px rgba(255, 59, 92, 0.7);
+    }
+    .kill-btn {
+      padding: 3px 8px;
+      font-size: 10px;
+      border-color: #ff3b5c;
+      color: #ff3b5c;
+      border-radius: 4px;
+    }
+    .kill-btn:hover { background: #ff3b5c; color: #fff; box-shadow: none; }
+    .feed-panel {
+      position: fixed;
+      bottom: 18px;
+      left: 22px;
+      right: 22px;
+      height: 205px;
+      z-index: 10;
+      background: rgba(8, 13, 24, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 10px;
+      padding: 12px 16px;
+      backdrop-filter: blur(8px);
+      overflow-y: auto;
+    }
+    .feed-title {
+      font-size: 12px;
+      color: #38bdf8;
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th {
+      text-align: left;
+      color: #64748b;
+      padding: 4px 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+    }
+    td { padding: 5px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.08); }
+    .badge { padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: bold; }
+    .badge-LOW { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .badge-MEDIUM { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .badge-HIGH { background: rgba(255, 59, 92, 0.25); color: #ff3b5c; }
+  </style>
+</head>
+<body>
+
+  <div class="hud-header">
+    <h1>3D Cyber-Attack & Network Radar</h1>
+    <p>Real-Time Host Socket Telemetry, GeoIP & Live CTI Threat Feed</p>
+    <div class="stats-bar">
+      <div class="stat-box"><span>Active Links</span><strong id="statTotal">0</strong></div>
+      <div class="stat-box"><span>Countries</span><strong id="statCountries">0</strong></div>
+      <div class="stat-box cti"><span>CTI Blocklist IPs</span><strong id="statCti">0</strong></div>
+      <div class="stat-box danger"><span>High-Risk Alerts</span><strong id="statHigh">0</strong></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button onclick="focusRadar()">Focus Radar (IL/EU)</button>
+    <button id="btnRotate" onclick="toggleRotation()">Auto-Rotate: ON</button>
+    <button id="btnSim" class="attack-btn" onclick="toggleAttackSim()">Simulate DDoS / Threat Surge</button>
+  </div>
+
+  <div id="globeViz"></div>
+
+  <div class="feed-panel">
+    <div class="feed-title">Live Outbound & Inbound Socket Telemetry + Active Containment</div>
+    <table>
+      <thead>
+        <tr>
+          <th>Process (PID)</th>
+          <th>Remote IP</th>
+          <th>Port</th>
+          <th>Location</th>
+          <th>Organization / ASN</th>
+          <th>Threat Intel</th>
+          <th>Risk</th>
+          <th>Containment</th>
+        </tr>
+      </thead>
+      <tbody id="connTable"></tbody>
+    </table>
+  </div>
+
+  <script>
+    let autoRotate = true;
+    let simulateAttack = false;
+
+    const SIMULATED_THREATS = [
+      { pid: 0, ip: "185.220.101.42", port: 4444, process: "TOR-Exit-Probe", country: "Germany", city: "Frankfurt", org: "Tor Exit Relay", lat: 50.1109, lon: 8.6821, risk: "HIGH", reason: "Simulated Tor Probe" },
+      { pid: 0, ip: "91.240.118.172", port: 3389, process: "RDP-BruteForce", country: "Russia", city: "Moscow", org: "Unknown Host", lat: 55.7558, lon: 37.6173, risk: "HIGH", reason: "Simulated RDP Attack" },
+      { pid: 0, ip: "45.155.205.99", port: 22, process: "SSH-Scanner", country: "Netherlands", city: "Amsterdam", org: "Bulletproof Hosting", lat: 52.3676, lon: 4.9041, risk: "HIGH", reason: "Simulated SSH Scan" },
+      { pid: 0, ip: "103.145.13.88", port: 6667, process: "Botnet-C2", country: "China", city: "Shenzhen", org: "AS4134 Backbone", lat: 22.5431, lon: 114.0579, risk: "HIGH", reason: "Simulated C2 Beacon" },
+      { pid: 0, ip: "177.54.148.21", port: 8080, process: "DDoS-Flood-Node", country: "Brazil", city: "Sao Paulo", org: "Botnet Node", lat: -23.5505, lon: -46.6333, risk: "HIGH", reason: "Simulated DDoS Surge" }
+    ];
+
+    const world = Globe()(document.getElementById('globeViz'))
+      .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-night.jpg')
+      .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+      .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+      .arcColor(d => d.risk === 'HIGH' ? ['#ff3b5c', '#ff9900'] : ['#00f0ff', '#38bdf8'])
+      .arcDashLength(0.45)
+      .arcDashGap(0.2)
+      .arcDashAnimateTime(d => d.risk === 'HIGH' ? 900 : 1800)
+      .arcStroke(d => d.risk === 'HIGH' ? 0.95 : 0.45)
+      .arcLabel(d => `
+        <div style="background:rgba(8,13,24,0.92);border:1px solid ${d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'};padding:8px 10px;border-radius:6px;font-family:Consolas,monospace;font-size:12px;color:#f8fafc;">
+          <strong style="color:${d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'}">${d.process}</strong><br/>
+          IP: ${d.ip}:${d.port}<br/>
+          Location: ${d.city}, ${d.country}<br/>
+          Intel: ${d.reason}
+        </div>
+      `)
+      .pointColor(d => d.isHome ? '#00ff88' : (d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'))
+      .pointAltitude(d => d.isHome ? 0.08 : 0.03)
+      .pointRadius(d => d.isHome ? 0.7 : 0.38)
+      .pointLabel(d => d.isHome ? '<b>HOST NODE: Rishon LeZion, Israel</b>' : `<b>${d.city}, ${d.country}</b> (${d.ip})`)
+      .ringColor(d => d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff')
+      .ringMaxRadius(d => d.risk === 'HIGH' ? 5.5 : 2.5)
+      .ringPropagationSpeed(2.5)
+      .ringRepeatPeriod(900);
+
+    world.controls().autoRotate = true;
+    world.controls().autoRotateSpeed = 0.55;
+
+    function focusRadar() {
+      world.pointOfView({ lat: 35.0, lng: 36.0, altitude: 1.95 }, 900);
+    }
+
+    setTimeout(focusRadar, 400);
+
+    function toggleRotation() {
+      autoRotate = !autoRotate;
+      world.controls().autoRotate = autoRotate;
+      document.getElementById('btnRotate').innerText = `Auto-Rotate: ${autoRotate ? 'ON' : 'OFF'}`;
+    }
+
+    function toggleAttackSim() {
+      simulateAttack = !simulateAttack;
+      const btn = document.getElementById('btnSim');
+      btn.classList.toggle('active', simulateAttack);
+      btn.innerText = simulateAttack ? 'STOP Attack Simulation' : 'Simulate DDoS / Threat Surge';
+
+      if (simulateAttack) {
+        autoRotate = false;
+        world.controls().autoRotate = false;
+        document.getElementById('btnRotate').innerText = 'Auto-Rotate: OFF';
+        focusRadar();
+      }
+      fetchTelemetry();
+    }
+
+    async function killProcess(pid, procName) {
+      if (!confirm(`Terminate process "${procName}" (PID ${pid})?`)) return;
+      let token = sessionStorage.getItem('radarAdminToken') || '';
+      if (!token) {
+        token = prompt('Enter the admin token (RADAR_ADMIN_TOKEN):') || '';
+        if (!token) return;
+        sessionStorage.setItem('radarAdminToken', token);
+      }
+      try {
+        const res = await fetch(`/api/kill/${pid}`, {
+          method: 'POST',
+          headers: { 'X-Admin-Token': token }
+        });
+        const data = await res.json();
+        if (res.ok) {
+          alert(`Process ${data.process} (PID ${data.pid}) terminated.`);
+          fetchTelemetry();
+        } else {
+          if (res.status === 401) sessionStorage.removeItem('radarAdminToken');
+          alert(`Action blocked: ${data.detail}`);
+        }
+      } catch (err) {
+        alert('Failed to reach containment API.');
+      }
+    }
+
+    async function fetchTelemetry() {
+      try {
+        const res = await fetch('/api/telemetry');
+        const data = await res.json();
+        const home = data.home;
+        let conns = data.connections || [];
+
+        if (simulateAttack) {
+          conns = [...SIMULATED_THREATS, ...conns];
+        }
+
+        const countries = new Set(conns.map(c => c.country));
+        const highRiskCount = conns.filter(c => c.risk === 'HIGH').length;
+        document.getElementById('statTotal').innerText = conns.length;
+        document.getElementById('statCountries').innerText = countries.size;
+        document.getElementById('statCti').innerText = (data.cti_loaded || 0).toLocaleString();
+        document.getElementById('statHigh').innerText = highRiskCount;
+
+        const arcs = conns.map(c => ({
+          startLat: c.risk === 'HIGH' ? c.lat : home.lat,
+          startLng: c.risk === 'HIGH' ? c.lon : home.lon,
+          endLat: c.risk === 'HIGH' ? home.lat : c.lat,
+          endLng: c.risk === 'HIGH' ? home.lon : c.lon,
+          risk: c.risk,
+          process: c.process,
+          ip: c.ip,
+          port: c.port,
+          city: c.city,
+          country: c.country,
+          reason: c.reason
+        }));
+
+        const points = [
+          { lat: home.lat, lng: home.lon, isHome: true, risk: 'LOW' },
+          ...conns.map(c => ({
+            lat: c.lat,
+            lng: c.lon,
+            isHome: false,
+            risk: c.risk,
+            city: c.city,
+            country: c.country,
+            ip: c.ip
+          }))
+        ];
+
+        world.arcsData(arcs).pointsData(points).ringsData(points);
+
+        const tbody = document.getElementById('connTable');
+        tbody.innerHTML = conns.map(c => `
+          <tr>
+            <td><strong>${c.process}</strong> <span style="color:#64748b">(${c.pid || 'SIM'})</span></td>
+            <td>${c.ip}</td>
+            <td>${c.port}</td>
+            <td>${c.city}, ${c.country}</td>
+            <td>${c.org}</td>
+            <td>${c.reason}</td>
+            <td><span class="badge badge-${c.risk}">${c.risk}</span></td>
+            <td>
+              ${c.pid > 4
+                ? `<button class="kill-btn" onclick="killProcess(${c.pid}, '${c.process}')">Kill PID</button>`
+                : `<span style="color:#64748b;font-size:10px;">Protected</span>`}
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    fetchTelemetry();
+    setInterval(fetchTelemetry, 3500);
+  </script>
+</body>
+</html>
