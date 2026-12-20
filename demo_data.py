@@ -11,6 +11,8 @@ location, and disables process termination.
 import random
 import time
 
+from risk import ALERT_THRESHOLD, enrich, evaluate_alerts
+
 DEMO_HOME = {"lat": 20.0, "lon": 0.0, "city": "Demo Node", "country": "Synthetic"}
 
 _DEMO_CONNECTIONS = [
@@ -68,11 +70,17 @@ def get_demo_telemetry(now: float | None = None) -> dict:
     rest = [c for c in conns if c not in high][:7]
     selected = high + rest
     rng.shuffle(selected)
+    connections = [enrich(c) for c in selected]
+    # Stateless demo: report threshold crossings vs. an empty baseline;
+    # the frontend de-duplicates so each alert shows once per session.
+    alerts, _ = evaluate_alerts({}, connections)
     return {
         "timestamp": ts,
         "demo": True,
         "home": dict(DEMO_HOME),
         "cti_loaded": 0,
-        "total_active": len(selected),
-        "connections": [dict(c) for c in selected],
+        "total_active": len(connections),
+        "alert_threshold": ALERT_THRESHOLD,
+        "alerts": alerts,
+        "connections": connections,
     }

@@ -19,6 +19,7 @@ except ImportError:  # python-dotenv is optional at runtime
     pass
 
 from demo_data import get_demo_telemetry
+from risk import ALERT_THRESHOLD, enrich, evaluate_alerts
 
 
 def is_demo_mode() -> bool:
@@ -103,6 +104,7 @@ def require_admin_token(
         raise HTTPException(status_code=401, detail="Missing or invalid admin token.")
 
 GEO_CACHE: Dict[str, dict] = {}
+_PREV_SCORES: Dict[str, int] = {}  # for smart threshold-crossing alerts
 THREAT_INTEL_IPS: Set[str] = set()
 LAST_CTI_REFRESH: float = 0.0
 
@@ -240,21 +242,18 @@ def get_live_telemetry():
         geo = resolve_geoip(remote_ip)
         proc_name = get_process_name(conn.pid)
 
-        # Threat classification: Live CTI Feed -> Port Heuristics -> Baseline
-        if remote_ip in THREAT_INTEL_IPS:
-            risk = "HIGH"
+        cti_match = remote_ip in THREAT_INTEL_IPS
+        if cti_match:
             reason = "CTI Blocklist Match (C2/Botnet)"
         elif remote_port in SUSPICIOUS_PORTS:
-            risk = "HIGH"
             reason = f"High-Risk Port ({remote_port})"
         elif remote_port not in (80, 443, 53, 123):
-            risk = "MEDIUM"
             reason = "Non-Standard Port"
         else:
-            risk = "LOW"
             reason = "Verified Baseline"
 
-        connections_list.append(
+        # Explainable score: named factors that sum to the score (risk.py).
+        connections_list.append(enrich(
             {
                 "pid": conn.pid or 0,
                 "ip": remote_ip,
@@ -266,20 +265,24 @@ def get_live_telemetry():
                 "org": geo["org"],
                 "lat": geo["lat"],
                 "lon": geo["lon"],
-                "risk": risk,
                 "reason": reason,
-            }
-        )
+            },
+            cti_match=cti_match,
+        ))
 
         if len(connections_list) >= 35:
             break
 
+    global _PREV_SCORES
+    alerts, _PREV_SCORES = evaluate_alerts(_PREV_SCORES, connections_list)
     return {
         "timestamp": int(time.time()),
         "demo": False,
         "home": get_home_coords(),
         "cti_loaded": len(THREAT_INTEL_IPS),
         "total_active": len(connections_list),
+        "alert_threshold": ALERT_THRESHOLD,
+        "alerts": alerts,
         "connections": connections_list,
     }
 
