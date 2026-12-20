@@ -203,6 +203,8 @@
     <button id="btnRotate" onclick="toggleRotation()">Auto-Rotate: ON</button>
     <button id="btnSim" class="attack-btn" onclick="toggleAttackSim()">Simulate DDoS / Threat Surge</button>
     <button id="btnOps" onclick="toggleOpsWall()">Ops Wall</button>
+    <button id="btnSoc" onclick="sendToSoc()">🛡️ Send top threat to SOC Triage ↗</button>
+    <button id="btnSocExport" onclick="exportSocJson()">⬇ Export SOC JSON</button>
   </div>
 
   <div id="opsClock">--:--:--</div>
@@ -258,6 +260,7 @@
     let homeNode = { lat: 20.0, lon: 0.0, city: 'Demo Node', country: 'Synthetic' };
 
     const ALERT_THRESHOLD = 60;
+    let visibleConns = []; // last rendered rows, for SOC export/handoff
     const layers = { threats: true, legit: true, countries: false };
     const history = [];           // timeline snapshots {t, data}
     const MAX_HISTORY = 80;
@@ -487,8 +490,9 @@
 
         world.arcsData(arcs).pointsData(points).ringsData(points);
 
+        visibleConns = visible;
         const tbody = document.getElementById('connTable');
-        tbody.innerHTML = visible.map(c => `
+        tbody.innerHTML = visible.map((c, idx) => `
           <tr>
             <td><strong>${esc(c.process)}</strong> <span style="color:#64748b">(${demoMode ? 'SIM' : esc(c.pid || 'SIM')})</span></td>
             <td>${esc(c.ip)}</td>
@@ -505,15 +509,79 @@
               ${(!demoMode && c.pid > 4)
                 ? `<button class="kill-btn" data-pid="${Number(c.pid)}" data-proc="${esc(c.process)}">Kill PID</button>`
                 : `<span style="color:#64748b;font-size:10px;">${demoMode ? 'Demo — disabled' : 'Protected'}</span>`}
+              ${(c.score >= ALERT_THRESHOLD)
+                ? `<button class="kill-btn soc-btn" data-soc="${idx}" title="Export this event to AI SOC Triage">→ SOC</button>`
+                : ''}
             </td>
           </tr>
         `).join('');
     }
 
     document.getElementById('connTable').addEventListener('click', (e) => {
+      const socBtn = e.target.closest('.soc-btn');
+      if (socBtn) { sendToSoc(visibleConns[Number(socBtn.dataset.soc)]); return; }
       const btn = e.target.closest('.kill-btn');
       if (btn) killProcess(Number(btn.dataset.pid), btn.dataset.proc);
     });
+
+    // ----- Radar -> SOC handoff -------------------------------------------
+    // Export a suspicious connection in the exact JSON format AI SOC Triage
+    // ingests (mirrors soc_export.py). No PID, no home location, no tokens.
+    const SOC_DEMO_URL = 'https://ai-soc-triage-agent.vercel.app';
+    function socEvent(c) {
+      const reason = String(c.reason || 'High risk score');
+      const type = /cti|c2|botnet/i.test(reason) ? 'RADAR_C2_CONNECTION'
+        : [22, 23, 3389].includes(Number(c.port)) ? 'RADAR_REMOTE_ACCESS_CONNECTION'
+        : String(c.status || '').toUpperCase() === 'SYN_SENT' ? 'RADAR_SCANNING_CONNECTION'
+        : 'RADAR_HIGH_RISK_CONNECTION';
+      const factors = (c.risk_factors || []).filter(f => f.points > 0)
+        .map(f => `${f.label} +${f.points}`).join(', ');
+      return {
+        event_id: `RADAR-${c.ip}-${c.port}`.replace(/[^A-Za-z0-9_.:-]+/g, '-'),
+        timestamp: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+        source_ip: String(c.ip || '0.0.0.0'),
+        destination_host: demoMode ? 'demo-node' : 'radar-host',
+        user: 'radar-sensor',
+        event_type: type,
+        raw_message: (`3D Cyber Radar flagged ${c.process} -> ${c.ip}:${c.port} ` +
+          `(${c.status || 'ESTABLISHED'}). Reason: ${reason}. ` +
+          `Radar risk score ${c.score}/100.` +
+          (factors ? ` Factors: ${factors}.` : '')).slice(0, 500),
+        failed_attempts: 0,
+        abuse: c.score,
+        risk_score: c.score,
+        source: '3d-cyber-radar'
+      };
+    }
+    function encodeSocEvent(event) {
+      const bytes = new TextEncoder().encode(JSON.stringify(event));
+      let bin = '';
+      bytes.forEach(b => { bin += String.fromCharCode(b); });
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function topThreat() {
+      return [...visibleConns].sort((a, b) => b.score - a.score)[0];
+    }
+    function sendToSoc(conn) {
+      const target = conn || topThreat();
+      if (!target) { alert('No connections yet — wait for telemetry.'); return; }
+      if (!demoMode && !confirm(
+        'Live mode: this opens the public SOC demo with this connection\'s ' +
+        'details in the URL. Continue only if that is OK.')) return;
+      const url = SOC_DEMO_URL + '/?radar_event=' + encodeSocEvent(socEvent(target));
+      window.open(url, '_blank', 'noopener');
+    }
+    function exportSocJson() {
+      const events = visibleConns.filter(c => c.score >= ALERT_THRESHOLD)
+        .sort((a, b) => b.score - a.score).map(socEvent);
+      if (!events.length) { alert('No connection is at/above the alert threshold yet.'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(
+        [JSON.stringify(events, null, 2)], { type: 'application/json' }));
+      a.download = 'radar_soc_events.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
 
     // ----- Map layers: source-country aggregation -----
     function countryPoints(conns) {

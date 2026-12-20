@@ -1,0 +1,20 @@
+# One command:  docker compose up --build   ->  http://localhost:8000
+# Safe by default: synthetic demo mode, no admin token, no home location,
+# read-only filesystem, no Linux capabilities, non-root user (see Dockerfile).
+# Live host telemetry is opt-in only: set RADAR_DEMO_MODE=0 yourself, locally.
+services:
+  radar-demo:
+    build: .
+    image: 3d-cyber-radar:1.0.0
+    ports:
+      - "8000:8000"
+    environment:
+      RADAR_DEMO_MODE: "1"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

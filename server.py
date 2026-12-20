@@ -20,6 +20,7 @@ except ImportError:  # python-dotenv is optional at runtime
 
 from demo_data import get_demo_telemetry
 from risk import ALERT_THRESHOLD, enrich, evaluate_alerts
+from soc_export import export_soc_events
 
 
 def is_demo_mode() -> bool:
@@ -284,6 +285,21 @@ def get_live_telemetry():
         "alert_threshold": ALERT_THRESHOLD,
         "alerts": alerts,
         "connections": connections_list,
+    }
+
+
+@app.get("/api/export/soc")
+def export_soc():
+    """Suspicious connections as AI SOC Triage events (JSON ingest format).
+
+    Same data the dashboard already shows, mapped by soc_export.py: no PIDs,
+    no home coordinates, no tokens. In demo mode this is synthetic traffic.
+    """
+    telemetry = get_live_telemetry()
+    return {
+        "source": "3d-cyber-radar",
+        "demo": bool(telemetry.get("demo")),
+        "events": export_soc_events(telemetry.get("connections", [])),
     }
 
 
