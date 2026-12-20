@@ -18,12 +18,20 @@ class MobileLayoutTests(unittest.TestCase):
         self.assertIn("@media (max-width: 720px)", HTML)
 
     def test_header_not_clipped_on_mobile(self):
-        self.assertIn(".hud-header { top: 10px; left: 8px; right: 8px;", MOBILE)
+        # Panels flow with the page on phones instead of fixed overlays.
+        self.assertIn("overflow-y: auto", MOBILE)
+        self.assertIn("#globeViz { position: fixed; inset: 0;", MOBILE)
+        self.assertIn("position: relative; top: auto; left: auto; right: auto;", MOBILE)
         self.assertIn("grid-template-columns: repeat(4, minmax(0, 1fr))", MOBILE)
         self.assertIn("overflow-x: hidden", MOBILE)
 
-    def test_controls_scroll_instead_of_overflowing(self):
-        self.assertIn("overflow-x: auto", MOBILE)
+    def test_controls_wrap_instead_of_clipping(self):
+        # Retest bug: the sideways-scrolling button row looked cut off.
+        # All buttons now fit in a 3 x 2 grid with wrapping labels.
+        self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr))", MOBILE)
+        self.assertIn("white-space: normal", MOBILE)
+        self.assertNotIn("flex-wrap: nowrap", MOBILE)
+        self.assertNotIn(".controls::-webkit-scrollbar", HTML)
         self.assertIn("min-height: 44px", MOBILE)  # touch targets
 
     def test_back_to_live_reachable_on_mobile(self):
@@ -44,10 +52,37 @@ class SmartAlertTests(unittest.TestCase):
 
     def test_alert_stack_capped_on_mobile(self):
         self.assertIn("window.innerWidth <= 720 ? 1 : 4", HTML)
-        self.assertIn("max-height: 30dvh", MOBILE)
+        # Retest bug: the toast covered the legend/globe. It is now a
+        # compact in-flow sticky bar that auto-dismisses after 6s.
+        self.assertIn("position: sticky; top: 8px;", MOBILE)
+        self.assertIn("max-height: 104px", MOBILE)
+        self.assertIn("window.innerWidth <= 720 ? 6000 : 14000", HTML)
 
     def test_escape_dismisses_alert(self):
         self.assertIn("e.key !== 'Escape'", HTML)
+
+
+class MobileTableTests(unittest.TestCase):
+    """Retest bug: the events table was cut off on phones."""
+
+    def test_table_scrolls_inside_its_container(self):
+        self.assertIn('class="table-scroll"', HTML)
+        self.assertIn('tabindex="0"', HTML)
+        self.assertIn("Scroll sideways for more columns", HTML)
+        self.assertIn(".table-scroll { overflow-x: auto; overflow-y: auto; }", MOBILE)
+        self.assertIn(".feed-panel table { min-width: 640px; }", MOBILE)
+        # The scroll container and the feed panel both close after the table.
+        self.assertIn("</table>\n    </div>\n  </div>", HTML)
+
+    def test_table_header_and_first_column_pinned(self):
+        self.assertIn(".feed-panel thead th", HTML)
+        self.assertIn("position: sticky; top: 0;", HTML)
+        self.assertIn(".feed-panel th:first-child, .feed-panel td:first-child", MOBILE)
+        self.assertIn("position: sticky; left: 0;", MOBILE)
+
+    def test_legend_flows_below_toast_not_under_it(self):
+        self.assertIn("display: grid; grid-template-columns: 1fr 1fr;", MOBILE)
+        self.assertNotIn("bottom: calc(28dvh + 132px)", MOBILE)
 
 
 class VisibleStatsTests(unittest.TestCase):

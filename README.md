@@ -14,7 +14,7 @@
 
 Real-time host network socket telemetry, live Cyber Threat Intelligence (CTI) correlation, and interactive 3D GeoIP visualization engine built with **FastAPI**, **psutil**, and **Three.js / Globe.gl**.
 
-## 🧩 One platform: Radar → SOC Triage (v1.1.0)
+## 🧩 One platform: Radar → SOC Triage (v1.1.1)
 
 This is the **detection & visualization** half of a two-part security
 platform. [**AI SOC Triage**](https://github.com/shakeddadon6-ui/ai-soc-triage-agent)
@@ -58,7 +58,7 @@ flowchart LR
 | Role | Detect & visualize | Triage, correlate, contain |
 | Live demo | <https://3d-cyber-radar.vercel.app> | <https://ai-soc-triage-agent.vercel.app> |
 | One-command run | `docker compose up --build` → :8000 | `docker compose up --build` → :8501 |
-| Version | 1.1.0 ([CHANGELOG](CHANGELOG.md)) | 1.1.0 |
+| Version | 1.1.1 ([CHANGELOG](CHANGELOG.md)) | 1.1.0 |
 
 ### 🐳 Run with Docker (one command, safe demo by default)
 

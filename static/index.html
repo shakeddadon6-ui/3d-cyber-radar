@@ -117,7 +117,17 @@
       border-radius: 10px;
       padding: 12px 16px;
       backdrop-filter: blur(8px);
-      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .table-scroll {
+      flex: 1 1 auto; min-height: 0; overflow: auto;
+      -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    }
+    .table-scroll:focus-visible { outline: 2px solid #00f0ff; outline-offset: 2px; }
+    .feed-panel thead th {
+      position: sticky; top: 0; z-index: 2; background: #08101e;
     }
     .feed-title {
       font-size: 12px;
@@ -210,42 +220,67 @@
       font-weight: bold; letter-spacing: 0.6px; text-align: center; max-width: 92vw;
     }
 
-    /* ----- Mobile: nothing clipped, nothing covering the whole screen ----- */
+    /* ----- Mobile: panels flow and scroll with the page over the fixed
+       globe, so nothing is clipped and no toast/panel can cover the
+       legend, the controls, or the centre of the globe. ----- */
     @media (max-width: 720px) {
       html, body { width: 100%; overflow-x: hidden; }
+      body {
+        overflow-y: auto; height: auto; min-height: 100dvh;
+        display: flex; flex-direction: column; gap: 8px;
+        padding: 8px 8px 12px;
+      }
+      #globeViz { position: fixed; inset: 0; z-index: 0; }
       .demo-banner {
-        top: 8px; left: 8px; right: 8px; transform: none; max-width: none;
+        position: relative; top: auto; left: auto; right: auto;
+        transform: none; max-width: none; flex: none;
         padding: 6px 10px; font-size: 10px; line-height: 1.35;
       }
-      .hud-header { top: 10px; left: 8px; right: 8px; max-width: none; padding: 10px 12px; }
-      body.demo-mode .hud-header { top: 58px; }
+      .hud-header {
+        position: relative; top: auto; left: auto; right: auto;
+        max-width: none; padding: 10px 12px; flex: none;
+      }
       .hud-header h1 { font-size: 14px; letter-spacing: 0.6px; line-height: 1.3; overflow-wrap: break-word; }
       .hud-header p { font-size: 10px; line-height: 1.35; }
       .stats-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; padding-top: 8px; }
       .stat-box span { font-size: 8px; line-height: 1.25; }
       .stat-box strong { font-size: 15px; }
+      /* All six buttons visible at once: 3 x 2 grid, labels wrap inside
+         the button instead of the row scrolling sideways off-screen. */
       .controls {
-        top: 172px; left: 8px; right: 8px; max-width: none;
-        flex-wrap: nowrap; justify-content: flex-start;
-        overflow-x: auto; padding-bottom: 4px; scrollbar-width: none;
+        position: relative; top: auto; left: auto; right: auto;
+        max-width: none; flex: none;
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
       }
-      body.demo-mode .controls { top: 220px; }
-      .controls::-webkit-scrollbar { display: none; }
+      .controls button {
+        white-space: normal; overflow-wrap: break-word;
+        font-size: 10px; line-height: 1.25; padding: 7px 4px;
+      }
       .controls button, .timeline-bar button { min-height: 44px; }
-      .layers-panel {
-        top: auto; right: 8px; bottom: calc(28dvh + 132px); width: 178px;
-        padding: 9px 11px; font-size: 11px;
-      }
-      .layers-panel label { padding: 4px 0; }
+      /* Toast lives in the page flow (sticky while scrolling): it pushes
+         content down instead of covering the legend/globe, is compact,
+         one at a time, closable, and auto-dismisses after 6s. */
       #alerts {
-        top: 228px; left: 8px; right: 8px; transform: none; width: auto;
-        max-height: 30dvh; overflow-y: auto;
+        position: sticky; top: 8px; left: auto; right: auto;
+        transform: none; width: auto; flex: none;
+        max-height: none; overflow: visible;
       }
-      body.demo-mode #alerts { top: 276px; }
-      .alert-toast { font-size: 12px; padding: 10px 54px 10px 12px; }
+      #alerts:empty { display: none; }
+      .alert-toast {
+        font-size: 11.5px; line-height: 1.4; padding: 8px 50px 8px 10px;
+        max-height: 104px; overflow-y: auto;
+      }
       .alert-close { width: 44px; height: 44px; top: 4px; right: 4px; }
+      .layers-panel {
+        position: relative; top: auto; right: auto; bottom: auto;
+        width: auto; flex: none; padding: 9px 11px; font-size: 11px;
+        display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px;
+      }
+      .layers-panel h2 { grid-column: 1 / -1; }
+      .layers-panel label { padding: 4px 0; min-height: 32px; }
+      #countryList { grid-column: 1 / -1; }
       .timeline-bar {
-        left: 8px; right: 8px; bottom: calc(28dvh + 16px);
+        position: relative; left: auto; right: auto; bottom: auto; flex: none;
         flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px; font-size: 11px;
       }
       .timeline-bar > strong { order: 1; }
@@ -253,14 +288,29 @@
       #btnLive { order: 3; margin-left: auto; }
       #timelineSlider { order: 4; flex: 1 1 100%; min-height: 32px; }
       #timelineLabel { order: 5; flex: 1 1 100%; }
-      .feed-panel { left: 8px; right: 8px; bottom: 8px; height: 28dvh; padding: 10px 12px; overflow: auto; }
-      .feed-panel table { min-width: 640px; }
+      .feed-panel {
+        position: relative; left: auto; right: auto; bottom: auto; flex: none;
+        height: 46dvh; min-height: 300px; padding: 10px 12px;
+      }
       .feed-title { font-size: 10px; }
-      body.ops-wall .hud-header { top: 12px; left: 8px; right: 8px; padding: 12px 14px; }
+      .feed-title::after {
+        content: " \2014 swipe table sideways \2192";
+        color: #64748b; letter-spacing: 0; text-transform: none;
+      }
+      /* Table scrolls sideways inside its own container; the header row
+         and the process column stay pinned so nothing is cut off. */
+      .table-scroll { overflow-x: auto; overflow-y: auto; }
+      .feed-panel table { min-width: 640px; }
+      .feed-panel th:first-child, .feed-panel td:first-child {
+        position: sticky; left: 0; background: #0a1424;
+      }
+      .feed-panel td:first-child { z-index: 1; }
+      .feed-panel th:first-child { z-index: 3; }
+      body.ops-wall .hud-header { top: auto; left: auto; right: auto; padding: 12px 14px; }
       body.ops-wall .hud-header h1 { font-size: 18px; }
       body.ops-wall .stat-box strong { font-size: 20px; }
       body.ops-wall #opsClock { top: auto; bottom: 16px; right: 12px; font-size: 20px; }
-      body.ops-wall #alerts { bottom: 64px; width: auto; }
+      body.ops-wall #alerts { top: 8px; bottom: auto; width: auto; }
       body.ops-wall .alert-toast { font-size: 13px; }
     }
   </style>
@@ -318,6 +368,8 @@
 
   <div class="feed-panel">
     <div class="feed-title" id="feedTitle">Live Outbound & Inbound Socket Telemetry + Active Containment</div>
+    <div class="table-scroll" tabindex="0" role="region"
+      aria-label="Connection events table. Scroll sideways for more columns.">
     <table>
       <thead>
         <tr>
@@ -334,6 +386,7 @@
       </thead>
       <tbody id="connTable"></tbody>
     </table>
+    </div>
   </div>
 
   <script>
@@ -763,7 +816,7 @@
       // One toast at a time on phones: a stack must never cover the screen.
       const maxToasts = window.innerWidth <= 720 ? 1 : 4;
       while (box.children.length > maxToasts) box.removeChild(box.firstChild);
-      setTimeout(() => toast.remove(), window.innerWidth <= 720 ? 8000 : 14000);
+      setTimeout(() => toast.remove(), window.innerWidth <= 720 ? 6000 : 14000);
     }
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;

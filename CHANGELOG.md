@@ -4,9 +4,17 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.1] - 2026-12-20
 
 ### Fixed
+- **Mobile retest fixes**: on phones the panels now flow and scroll with
+  the page over the fixed globe instead of fixed overlays — the smart-alert
+  toast is a compact in-flow sticky bar (one at a time, closable,
+  auto-dismisses after 6s) that no longer covers the legend or the globe,
+  all six control buttons fit in a wrapping 3 x 2 grid instead of a
+  sideways-scrolling row that looked cut off, and the events table scrolls
+  sideways inside its own container with a pinned header row and process
+  column.
 - **Mobile layout**: smart alerts now have a close button (one toast at a
   time on phones, Escape dismisses), the timeline bar wraps so
   **Back to Live** stays reachable, and the HUD header/controls fit narrow
