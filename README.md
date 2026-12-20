@@ -1,5 +1,17 @@
 # 🌐 3D Cyber-Attack & Live Network Radar
 
+[![Live Demo](https://img.shields.io/badge/▶_Live_Demo-3d--cyber--radar.vercel.app-00f0ff?style=for-the-badge)](https://3d-cyber-radar.vercel.app)
+[![Deploy demo to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/shakeddadon6-ui/3d-cyber-radar)
+
+![Animated synthetic radar demo](screenshots/demo.svg)
+
+> 🧪 **Live synthetic demo — no sign-up:**
+> **<https://3d-cyber-radar.vercel.app>** shows simulated global traffic on
+> the 3D globe. All IPs are RFC 5737 documentation addresses, the host node is
+> a neutral "Demo Node", and process containment is disabled — no real
+> network, machine, or location is exposed. Run it locally the same way with
+> `RADAR_DEMO_MODE=1` (see [Demo Mode](#-demo-mode-synthetic-public-showcase)).
+
 Real-time host network socket telemetry, live Cyber Threat Intelligence (CTI) correlation, and interactive 3D GeoIP visualization engine built with **FastAPI**, **psutil**, and **Three.js / Globe.gl**.
 
 ## 🏗️ System Architecture & Capabilities
@@ -26,6 +38,33 @@ pip install -r requirements.txt
 python -m uvicorn server:app --reload
 ```
 
+## 🧪 Demo Mode (synthetic public showcase)
+
+`RADAR_DEMO_MODE=1` turns the radar into a safe public demo:
+
+- **Simulated traffic only** (`demo_data.py`) — invented connections whose
+  IPs come from the RFC 5737 documentation ranges, rotating every ~10 seconds
+  so the globe feels live. No host sockets are read (`psutil` is never
+  called), and no CTI/GeoIP feeds are fetched.
+- **Neutral demo node** — the globe centers on a fictional "Demo Node";
+  `RADAR_HOME_*` settings are ignored in demo mode, so no home location can
+  leak through a hosted deployment.
+- **Containment disabled** — `POST /api/kill/{pid}` returns `403` in demo
+  mode even if an admin token is configured, and the UI hides kill buttons
+  behind a "Demo — disabled" label with a synthetic-demo banner.
+- **Static-hosting fallback** — if `/api/telemetry` is unreachable, the page
+  renders the same synthetic dataset client-side instead of a blank radar.
+- **Hosted safety default** — on Vercel the server defaults to demo mode
+  (a serverless host's real sockets must never be exposed); set
+  `RADAR_DEMO_MODE=0` only if you deliberately want live telemetry there.
+
+| Option | How |
+|---|---|
+| 🌐 Live demo | <https://3d-cyber-radar.vercel.app> (deployed from this repo on Vercel, demo mode on) |
+| Render (free) | One-click via `render.yaml` (button at the top); sets `RADAR_DEMO_MODE=1`, no secrets |
+| Local demo | `RADAR_DEMO_MODE=1 python -m uvicorn server:app` |
+| Local live radar | `python -m uvicorn server:app` (your own machine's sockets + CTI) |
+
 ## ⚙️ Configuration
 
 Copy `.env.example` to `.env` (never commit `.env`) or set the variables in your shell:
@@ -35,6 +74,7 @@ Copy `.env.example` to `.env` (never commit `.env`) or set the variables in your
 | `RADAR_ADMIN_TOKEN` | **Required to enable `POST /api/kill/{pid}`.** Generate a long random value, e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Requests must send it as an `X-Admin-Token` header (or `Authorization: Bearer <token>`); missing/invalid tokens get `401`, and if the variable is unset the endpoint is disabled (`503`) rather than left open. The rest of the dashboard works without it. |
 | `RADAR_HOME_LAT` / `RADAR_HOME_LON` | Host ("home") node coordinates on the globe. Default: neutral `0, 0`. |
 | `RADAR_HOME_CITY` / `RADAR_HOME_COUNTRY` | Host node label. Default: `Home` / `Unknown`. |
+| `RADAR_DEMO_MODE` | `1` = synthetic public demo (simulated traffic, neutral node, kill disabled, no outbound fetches). Defaults on when hosted on Vercel. |
 
 Example kill request:
 
@@ -51,3 +91,7 @@ curl -X POST http://localhost:8000/api/kill/1234 -H "X-Admin-Token: $RADAR_ADMIN
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+Covers admin-token auth, neutral home defaults, and demo mode (synthetic
+documentation-range IPs, kill disabled, offline guarantees, no hardcoded
+home location in the frontend).
