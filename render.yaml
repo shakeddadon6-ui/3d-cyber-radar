@@ -1,0 +1,14 @@
+# One-click free demo on Render: https://render.com/deploy?repo=https://github.com/shakeddadon6-ui/3d-cyber-radar
+# Synthetic traffic only — no admin token, no home location, kill disabled.
+services:
+  - type: web
+    name: 3d-cyber-radar-demo
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: RADAR_DEMO_MODE
+        value: "1"
+      - key: PYTHON_VERSION
+        value: "3.12.7"

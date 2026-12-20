@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420" role="img" aria-label="Animated synthetic 3D cyber radar demo">
+<rect width="960" height="420" rx="16" fill="#04070d"/>
+<text x="36" y="48" font-family="Segoe UI,Arial" font-size="26" font-weight="700" fill="#00f0ff">3D Cyber-Attack &amp; Network Radar</text>
+<text x="36" y="76" font-family="Consolas,monospace" font-size="13" fill="#fbbf24">SYNTHETIC DEMO · simulated traffic · neutral demo node · containment disabled</text>
+<circle cx="480" cy="195" r="118" fill="#071426" stroke="#00f0ff" stroke-opacity="0.35"/>
+<ellipse cx="480" cy="195" rx="118" ry="118" fill="none" stroke="#164e63" stroke-opacity="0.6"/>
+<ellipse cx="480" cy="195" rx="84" ry="118" fill="none" stroke="#164e63" stroke-opacity="0.6"/>
+<ellipse cx="480" cy="195" rx="48" ry="118" fill="none" stroke="#164e63" stroke-opacity="0.6"/>
+<ellipse cx="480" cy="195" rx="118" ry="118" fill="none" stroke="#164e63" stroke-opacity="0.6"/>
+<ellipse cx="480" cy="195" rx="118" ry="72" fill="none" stroke="#164e63" stroke-opacity="0.6"/>
+<ellipse cx="480" cy="195" rx="118" ry="30" fill="none" stroke="#164e63" stroke-opacity="0.6"/>
+<path d="M180,120 Q330,111 480,195" fill="none" stroke="#ff3b5c" stroke-width="2" stroke-dasharray="7 6" opacity="0.85"><animate attributeName="stroke-dashoffset" values="26;0" dur="1.10s" repeatCount="indefinite"/></path>
+<circle cx="180" cy="120" r="6" fill="#ff3b5c"><animate attributeName="r" values="4;8;4" dur="1.4s" begin="0.0s" repeatCount="indefinite"/></circle>
+<text x="191" y="124" font-family="Consolas,monospace" font-size="12" fill="#94a3b8">Frankfurt</text>
+<path d="M300,80 Q390,91 480,195" fill="none" stroke="#ff3b5c" stroke-width="2" stroke-dasharray="7 6" opacity="0.85"><animate attributeName="stroke-dashoffset" values="26;0" dur="1.23s" repeatCount="indefinite"/></path>
+<circle cx="300" cy="80" r="6" fill="#ff3b5c"><animate attributeName="r" values="4;8;4" dur="1.4s" begin="0.18s" repeatCount="indefinite"/></circle>
+<text x="311" y="84" font-family="Consolas,monospace" font-size="12" fill="#94a3b8">Moscow</text>
+<path d="M760,110 Q620,106 480,195" fill="none" stroke="#00f0ff" stroke-width="2" stroke-dasharray="7 6" opacity="0.85"><animate attributeName="stroke-dashoffset" values="26;0" dur="1.36s" repeatCount="indefinite"/></path>
+<circle cx="760" cy="110" r="6" fill="#00f0ff"><animate attributeName="r" values="4;8;4" dur="1.4s" begin="0.36s" repeatCount="indefinite"/></circle>
+<text x="771" y="114" font-family="Consolas,monospace" font-size="12" fill="#94a3b8">Tokyo</text>
+<path d="M820,240 Q650,171 480,195" fill="none" stroke="#00f0ff" stroke-width="2" stroke-dasharray="7 6" opacity="0.85"><animate attributeName="stroke-dashoffset" values="26;0" dur="1.49s" repeatCount="indefinite"/></path>
+<circle cx="820" cy="240" r="6" fill="#00f0ff"><animate attributeName="r" values="4;8;4" dur="1.4s" begin="0.54s" repeatCount="indefinite"/></circle>
+<text x="831" y="244" font-family="Consolas,monospace" font-size="12" fill="#94a3b8">Sydney</text>
+<path d="M150,270 Q315,186 480,195" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="7 6" opacity="0.85"><animate attributeName="stroke-dashoffset" values="26;0" dur="1.62s" repeatCount="indefinite"/></path>
+<circle cx="150" cy="270" r="6" fill="#fbbf24"><animate attributeName="r" values="4;8;4" dur="1.4s" begin="0.72s" repeatCount="indefinite"/></circle>
+<text x="161" y="274" font-family="Consolas,monospace" font-size="12" fill="#94a3b8">Sao Paulo</text>
+<path d="M700,300 Q590,201 480,195" fill="none" stroke="#00f0ff" stroke-width="2" stroke-dasharray="7 6" opacity="0.85"><animate attributeName="stroke-dashoffset" values="26;0" dur="1.75s" repeatCount="indefinite"/></path>
+<circle cx="700" cy="300" r="6" fill="#00f0ff"><animate attributeName="r" values="4;8;4" dur="1.4s" begin="0.8999999999999999s" repeatCount="indefinite"/></circle>
+<text x="711" y="304" font-family="Consolas,monospace" font-size="12" fill="#94a3b8">Singapore</text>
+<path d="M240,190 Q360,146 480,195" fill="none" stroke="#00f0ff" stroke-width="2" stroke-dasharray="7 6" opacity="0.85"><animate attributeName="stroke-dashoffset" values="26;0" dur="1.88s" repeatCount="indefinite"/></path>
+<circle cx="240" cy="190" r="6" fill="#00f0ff"><animate attributeName="r" values="4;8;4" dur="1.4s" begin="1.08s" repeatCount="indefinite"/></circle>
+<text x="251" y="194" font-family="Consolas,monospace" font-size="12" fill="#94a3b8">London</text>
+<path d="M620,90 Q550,96 480,195" fill="none" stroke="#ff3b5c" stroke-width="2" stroke-dasharray="7 6" opacity="0.85"><animate attributeName="stroke-dashoffset" values="26;0" dur="2.01s" repeatCount="indefinite"/></path>
+<circle cx="620" cy="90" r="6" fill="#ff3b5c"><animate attributeName="r" values="4;8;4" dur="1.4s" begin="1.26s" repeatCount="indefinite"/></circle>
+<text x="631" y="94" font-family="Consolas,monospace" font-size="12" fill="#94a3b8">Shenzhen</text>
+<circle cx="480" cy="195" r="9" fill="#00ff88"><animate attributeName="r" values="7;12;7" dur="1.6s" repeatCount="indefinite"/></circle>
+<text x="496" y="200" font-family="Consolas,monospace" font-size="13" font-weight="700" fill="#00ff88">DEMO NODE</text>
+<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.12;0.22;0.93;1" dur="6s" repeatCount="indefinite"/><rect x="36" y="338" width="888" height="28" rx="7" fill="#0a111e" stroke="#1e293b"/><text x="52" y="357" font-family="Consolas,monospace" font-size="13" fill="#e2e8f0">demo-tor-probe</text><text x="330" y="357" font-family="Consolas,monospace" font-size="13" fill="#94a3b8">203.0.113.42:4444 (synthetic)</text><text x="900" y="357" text-anchor="end" font-family="Segoe UI,Arial" font-size="13" font-weight="700" fill="#ff3b5c">HIGH</text></g>
+<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.26;0.36;0.93;1" dur="6s" repeatCount="indefinite"/><rect x="36" y="370" width="888" height="28" rx="7" fill="#0a111e" stroke="#1e293b"/><text x="52" y="389" font-family="Consolas,monospace" font-size="13" fill="#e2e8f0">demo-browser</text><text x="330" y="389" font-family="Consolas,monospace" font-size="13" fill="#94a3b8">192.0.2.14:443 (synthetic)</text><text x="900" y="389" text-anchor="end" font-family="Segoe UI,Arial" font-size="13" font-weight="700" fill="#34d399">LOW</text></g>
+<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.40;0.50;0.93;1" dur="6s" repeatCount="indefinite"/><rect x="36" y="402" width="888" height="28" rx="7" fill="#0a111e" stroke="#1e293b"/><text x="52" y="421" font-family="Consolas,monospace" font-size="13" fill="#e2e8f0">demo-ssh-scanner</text><text x="330" y="421" font-family="Consolas,monospace" font-size="13" fill="#94a3b8">192.0.2.99:22 (synthetic)</text><text x="900" y="421" text-anchor="end" font-family="Segoe UI,Arial" font-size="13" font-weight="700" fill="#ff3b5c">HIGH</text></g>
+</svg>

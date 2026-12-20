@@ -117,13 +117,21 @@
     .badge-LOW { background: rgba(16, 185, 129, 0.2); color: #34d399; }
     .badge-MEDIUM { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
     .badge-HIGH { background: rgba(255, 59, 92, 0.25); color: #ff3b5c; }
+    .demo-banner {
+      display: none; position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+      z-index: 20; background: rgba(69, 26, 3, 0.92); border: 1px solid #f59e0b;
+      color: #fbbf24; border-radius: 999px; padding: 8px 18px; font-size: 12px;
+      font-weight: bold; letter-spacing: 0.6px; text-align: center; max-width: 92vw;
+    }
   </style>
 </head>
 <body>
 
+  <div class="demo-banner" id="demoBanner">🧪 SYNTHETIC DEMO — simulated traffic, neutral demo node, containment disabled</div>
+
   <div class="hud-header">
     <h1>3D Cyber-Attack & Network Radar</h1>
-    <p>Real-Time Host Socket Telemetry, GeoIP & Live CTI Threat Feed</p>
+    <p id="hudSubtitle">Real-Time Host Socket Telemetry, GeoIP & Live CTI Threat Feed</p>
     <div class="stats-bar">
       <div class="stat-box"><span>Active Links</span><strong id="statTotal">0</strong></div>
       <div class="stat-box"><span>Countries</span><strong id="statCountries">0</strong></div>
@@ -133,7 +141,7 @@
   </div>
 
   <div class="controls">
-    <button onclick="focusRadar()">Focus Radar (IL/EU)</button>
+    <button onclick="focusRadar()">Focus Radar</button>
     <button id="btnRotate" onclick="toggleRotation()">Auto-Rotate: ON</button>
     <button id="btnSim" class="attack-btn" onclick="toggleAttackSim()">Simulate DDoS / Threat Surge</button>
   </div>
@@ -141,7 +149,7 @@
   <div id="globeViz"></div>
 
   <div class="feed-panel">
-    <div class="feed-title">Live Outbound & Inbound Socket Telemetry + Active Containment</div>
+    <div class="feed-title" id="feedTitle">Live Outbound & Inbound Socket Telemetry + Active Containment</div>
     <table>
       <thead>
         <tr>
@@ -162,13 +170,48 @@
   <script>
     let autoRotate = true;
     let simulateAttack = false;
+    let demoMode = false;
+    let homeNode = { lat: 20.0, lon: 0.0, city: 'Demo Node', country: 'Synthetic' };
+
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // Client-side synthetic fallback: used on static hosting (no /api), so the
+    // public demo works with zero backend. Mirrors demo_data.py; all IPs are
+    // RFC 5737 documentation addresses and containment is disabled.
+    const DEMO_CONNECTIONS = [
+      { pid: 0, ip: "203.0.113.42", port: 4444, process: "demo-tor-probe", country: "Germany", city: "Frankfurt", org: "Demo Tor Relay (synthetic)", lat: 50.1109, lon: 8.6821, risk: "HIGH", reason: "Simulated CTI Blocklist Match (C2/Botnet)" },
+      { pid: 0, ip: "198.51.100.172", port: 3389, process: "demo-rdp-bruteforce", country: "Russia", city: "Moscow", org: "Demo Unknown Host (synthetic)", lat: 55.7558, lon: 37.6173, risk: "HIGH", reason: "High-Risk Port (3389)" },
+      { pid: 0, ip: "192.0.2.99", port: 22, process: "demo-ssh-scanner", country: "Netherlands", city: "Amsterdam", org: "Demo Bulletproof Hosting (synthetic)", lat: 52.3676, lon: 4.9041, risk: "HIGH", reason: "High-Risk Port (22)" },
+      { pid: 0, ip: "203.0.113.88", port: 6667, process: "demo-botnet-c2", country: "China", city: "Shenzhen", org: "Demo Backbone AS (synthetic)", lat: 22.5431, lon: 114.0579, risk: "HIGH", reason: "Simulated CTI Blocklist Match (C2/Botnet)" },
+      { pid: 0, ip: "192.0.2.14", port: 443, process: "demo-browser", country: "United States", city: "Ashburn", org: "Demo Cloud Provider (synthetic)", lat: 39.0438, lon: -77.4874, risk: "LOW", reason: "Verified Baseline" },
+      { pid: 0, ip: "198.51.100.53", port: 53, process: "demo-dns-client", country: "Ireland", city: "Dublin", org: "Demo Anycast DNS (synthetic)", lat: 53.3498, lon: -6.2603, risk: "LOW", reason: "Verified Baseline" },
+      { pid: 0, ip: "203.0.113.7", port: 443, process: "demo-updater", country: "United Kingdom", city: "London", org: "Demo CDN (synthetic)", lat: 51.5074, lon: -0.1278, risk: "LOW", reason: "Verified Baseline" },
+      { pid: 0, ip: "192.0.2.201", port: 8443, process: "demo-unknown-agent", country: "Singapore", city: "Singapore", org: "Demo VPS Provider (synthetic)", lat: 1.3521, lon: 103.8198, risk: "MEDIUM", reason: "Non-Standard Port" },
+      { pid: 0, ip: "198.51.100.99", port: 993, process: "demo-mail-client", country: "France", city: "Paris", org: "Demo Mail Provider (synthetic)", lat: 48.8566, lon: 2.3522, risk: "MEDIUM", reason: "Non-Standard Port" },
+      { pid: 0, ip: "192.0.2.55", port: 123, process: "demo-time-sync", country: "Japan", city: "Tokyo", org: "Demo NTP Pool (synthetic)", lat: 35.6762, lon: 139.6503, risk: "LOW", reason: "Verified Baseline" }
+    ];
+
+    function demoTelemetry() {
+      // Rotate a slice every ~10s so the static demo feels live.
+      const bucket = Math.floor(Date.now() / 10000);
+      const rotated = DEMO_CONNECTIONS.map((c, i) => DEMO_CONNECTIONS[(i + bucket) % DEMO_CONNECTIONS.length]);
+      return {
+        demo: true,
+        home: { lat: 20.0, lon: 0.0, city: 'Demo Node', country: 'Synthetic' },
+        cti_loaded: 0,
+        connections: rotated.slice(0, 9)
+      };
+    }
 
     const SIMULATED_THREATS = [
-      { pid: 0, ip: "185.220.101.42", port: 4444, process: "TOR-Exit-Probe", country: "Germany", city: "Frankfurt", org: "Tor Exit Relay", lat: 50.1109, lon: 8.6821, risk: "HIGH", reason: "Simulated Tor Probe" },
-      { pid: 0, ip: "91.240.118.172", port: 3389, process: "RDP-BruteForce", country: "Russia", city: "Moscow", org: "Unknown Host", lat: 55.7558, lon: 37.6173, risk: "HIGH", reason: "Simulated RDP Attack" },
-      { pid: 0, ip: "45.155.205.99", port: 22, process: "SSH-Scanner", country: "Netherlands", city: "Amsterdam", org: "Bulletproof Hosting", lat: 52.3676, lon: 4.9041, risk: "HIGH", reason: "Simulated SSH Scan" },
-      { pid: 0, ip: "103.145.13.88", port: 6667, process: "Botnet-C2", country: "China", city: "Shenzhen", org: "AS4134 Backbone", lat: 22.5431, lon: 114.0579, risk: "HIGH", reason: "Simulated C2 Beacon" },
-      { pid: 0, ip: "177.54.148.21", port: 8080, process: "DDoS-Flood-Node", country: "Brazil", city: "Sao Paulo", org: "Botnet Node", lat: -23.5505, lon: -46.6333, risk: "HIGH", reason: "Simulated DDoS Surge" }
+      { pid: 0, ip: "203.0.113.42", port: 4444, process: "TOR-Exit-Probe", country: "Germany", city: "Frankfurt", org: "Tor Exit Relay", lat: 50.1109, lon: 8.6821, risk: "HIGH", reason: "Simulated Tor Probe" },
+      { pid: 0, ip: "198.51.100.172", port: 3389, process: "RDP-BruteForce", country: "Russia", city: "Moscow", org: "Unknown Host", lat: 55.7558, lon: 37.6173, risk: "HIGH", reason: "Simulated RDP Attack" },
+      { pid: 0, ip: "192.0.2.99", port: 22, process: "SSH-Scanner", country: "Netherlands", city: "Amsterdam", org: "Bulletproof Hosting", lat: 52.3676, lon: 4.9041, risk: "HIGH", reason: "Simulated SSH Scan" },
+      { pid: 0, ip: "203.0.113.88", port: 6667, process: "Botnet-C2", country: "China", city: "Shenzhen", org: "AS4134 Backbone", lat: 22.5431, lon: 114.0579, risk: "HIGH", reason: "Simulated C2 Beacon" },
+      { pid: 0, ip: "198.51.100.21", port: 8080, process: "DDoS-Flood-Node", country: "Brazil", city: "Sao Paulo", org: "Botnet Node", lat: -23.5505, lon: -46.6333, risk: "HIGH", reason: "Simulated DDoS Surge" }
     ];
 
     const world = Globe()(document.getElementById('globeViz'))
@@ -182,16 +225,18 @@
       .arcStroke(d => d.risk === 'HIGH' ? 0.95 : 0.45)
       .arcLabel(d => `
         <div style="background:rgba(8,13,24,0.92);border:1px solid ${d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'};padding:8px 10px;border-radius:6px;font-family:Consolas,monospace;font-size:12px;color:#f8fafc;">
-          <strong style="color:${d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'}">${d.process}</strong><br/>
-          IP: ${d.ip}:${d.port}<br/>
-          Location: ${d.city}, ${d.country}<br/>
-          Intel: ${d.reason}
+          <strong style="color:${d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'}">${esc(d.process)}</strong><br/>
+          IP: ${esc(d.ip)}:${esc(d.port)}<br/>
+          Location: ${esc(d.city)}, ${esc(d.country)}<br/>
+          Intel: ${esc(d.reason)}
         </div>
       `)
       .pointColor(d => d.isHome ? '#00ff88' : (d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'))
       .pointAltitude(d => d.isHome ? 0.08 : 0.03)
       .pointRadius(d => d.isHome ? 0.7 : 0.38)
-      .pointLabel(d => d.isHome ? '<b>HOST NODE: Rishon LeZion, Israel</b>' : `<b>${d.city}, ${d.country}</b> (${d.ip})`)
+      .pointLabel(d => d.isHome
+        ? `<b>${demoMode ? 'DEMO NODE' : 'HOST NODE'}: ${esc(homeNode.city)}, ${esc(homeNode.country)}</b>`
+        : `<b>${esc(d.city)}, ${esc(d.country)}</b> (${esc(d.ip)})`)
       .ringColor(d => d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff')
       .ringMaxRadius(d => d.risk === 'HIGH' ? 5.5 : 2.5)
       .ringPropagationSpeed(2.5)
@@ -201,7 +246,7 @@
     world.controls().autoRotateSpeed = 0.55;
 
     function focusRadar() {
-      world.pointOfView({ lat: 35.0, lng: 36.0, altitude: 1.95 }, 900);
+      world.pointOfView({ lat: homeNode.lat, lng: homeNode.lon, altitude: 1.95 }, 900);
     }
 
     setTimeout(focusRadar, 400);
@@ -228,6 +273,7 @@
     }
 
     async function killProcess(pid, procName) {
+      if (demoMode) { alert('Containment is disabled in the synthetic demo.'); return; }
       if (!confirm(`Terminate process "${procName}" (PID ${pid})?`)) return;
       let token = sessionStorage.getItem('radarAdminToken') || '';
       if (!token) {
@@ -253,11 +299,17 @@
       }
     }
 
-    async function fetchTelemetry() {
-      try {
-        const res = await fetch('/api/telemetry');
-        const data = await res.json();
-        const home = data.home;
+    function renderTelemetry(data) {
+        demoMode = !!data.demo;
+        homeNode = data.home || homeNode;
+        document.getElementById('demoBanner').style.display = demoMode ? 'block' : 'none';
+        document.getElementById('hudSubtitle').innerText = demoMode
+          ? 'Synthetic Simulated Traffic — no real host, network, or location'
+          : 'Real-Time Host Socket Telemetry, GeoIP & Live CTI Threat Feed';
+        document.getElementById('feedTitle').innerText = demoMode
+          ? 'Simulated Socket Telemetry (synthetic) — Containment Disabled'
+          : 'Live Outbound & Inbound Socket Telemetry + Active Containment';
+        const home = homeNode;
         let conns = data.connections || [];
 
         if (simulateAttack) {
@@ -268,7 +320,7 @@
         const highRiskCount = conns.filter(c => c.risk === 'HIGH').length;
         document.getElementById('statTotal').innerText = conns.length;
         document.getElementById('statCountries').innerText = countries.size;
-        document.getElementById('statCti').innerText = (data.cti_loaded || 0).toLocaleString();
+        document.getElementById('statCti').innerText = demoMode ? 'SIM' : (data.cti_loaded || 0).toLocaleString();
         document.getElementById('statHigh').innerText = highRiskCount;
 
         const arcs = conns.map(c => ({
@@ -303,22 +355,37 @@
         const tbody = document.getElementById('connTable');
         tbody.innerHTML = conns.map(c => `
           <tr>
-            <td><strong>${c.process}</strong> <span style="color:#64748b">(${c.pid || 'SIM'})</span></td>
-            <td>${c.ip}</td>
-            <td>${c.port}</td>
-            <td>${c.city}, ${c.country}</td>
-            <td>${c.org}</td>
-            <td>${c.reason}</td>
-            <td><span class="badge badge-${c.risk}">${c.risk}</span></td>
+            <td><strong>${esc(c.process)}</strong> <span style="color:#64748b">(${demoMode ? 'SIM' : esc(c.pid || 'SIM')})</span></td>
+            <td>${esc(c.ip)}</td>
+            <td>${esc(c.port)}</td>
+            <td>${esc(c.city)}, ${esc(c.country)}</td>
+            <td>${esc(c.org)}</td>
+            <td>${esc(c.reason)}</td>
+            <td><span class="badge badge-${esc(c.risk)}">${esc(c.risk)}</span></td>
             <td>
-              ${c.pid > 4
-                ? `<button class="kill-btn" onclick="killProcess(${c.pid}, '${c.process}')">Kill PID</button>`
-                : `<span style="color:#64748b;font-size:10px;">Protected</span>`}
+              ${(!demoMode && c.pid > 4)
+                ? `<button class="kill-btn" data-pid="${Number(c.pid)}" data-proc="${esc(c.process)}">Kill PID</button>`
+                : `<span style="color:#64748b;font-size:10px;">${demoMode ? 'Demo — disabled' : 'Protected'}</span>`}
             </td>
           </tr>
         `).join('');
+    }
+
+    document.getElementById('connTable').addEventListener('click', (e) => {
+      const btn = e.target.closest('.kill-btn');
+      if (btn) killProcess(Number(btn.dataset.pid), btn.dataset.proc);
+    });
+
+    async function fetchTelemetry() {
+      try {
+        const res = await fetch('/api/telemetry');
+        if (!res.ok) throw new Error('telemetry unavailable');
+        const data = await res.json();
+        if (!data || !Array.isArray(data.connections)) throw new Error('bad telemetry');
+        renderTelemetry(data);
       } catch (err) {
-        console.error(err);
+        // Static hosting / no backend: synthetic demo, never a blank radar.
+        renderTelemetry(demoTelemetry());
       }
     }
 
