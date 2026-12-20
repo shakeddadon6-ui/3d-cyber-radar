@@ -24,9 +24,14 @@ from demo_data import get_demo_telemetry
 def is_demo_mode() -> bool:
     """Synthetic public demo: no host sockets, no CTI/GeoIP fetches, no home
     location, process termination disabled. Enable with RADAR_DEMO_MODE=1."""
-    return os.environ.get("RADAR_DEMO_MODE", "").strip().lower() in (
-        "1", "true", "yes", "on",
-    )
+    flag = os.environ.get("RADAR_DEMO_MODE", "").strip().lower()
+    if flag in ("1", "true", "yes", "on"):
+        return True
+    if flag in ("0", "false", "no", "off"):
+        return False
+    # Hosted serverless (Vercel) must never expose the host's real sockets:
+    # default to the synthetic demo there unless explicitly opted out above.
+    return bool(os.environ.get("VERCEL"))
 
 
 app = FastAPI(title="3D Live Cyber-Attack & Network Radar")

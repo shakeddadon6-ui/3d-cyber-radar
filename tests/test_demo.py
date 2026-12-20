@@ -48,6 +48,17 @@ class DemoTelemetryTests(unittest.TestCase):
         self.assertEqual(data["home"]["city"], "Demo Node")  # env home ignored
 
 
+class DemoAutoHostedTests(unittest.TestCase):
+    def test_vercel_defaults_to_demo(self):
+        with mock.patch.dict(os.environ, {"VERCEL": "1"}, clear=True):
+            self.assertTrue(server.is_demo_mode())
+
+    def test_explicit_opt_out_wins_on_vercel(self):
+        env = {"VERCEL": "1", "RADAR_DEMO_MODE": "0"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertFalse(server.is_demo_mode())
+
+
 class DemoKillDisabledTests(unittest.TestCase):
     def test_kill_auth_rejected_in_demo_even_with_token(self):
         env = {**DEMO_ENV, "RADAR_ADMIN_TOKEN": "test-only-token"}
