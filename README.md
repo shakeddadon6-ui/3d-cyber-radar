@@ -14,7 +14,7 @@
 
 Real-time host network socket telemetry, live Cyber Threat Intelligence (CTI) correlation, and interactive 3D GeoIP visualization engine built with **FastAPI**, **psutil**, and **Three.js / Globe.gl**.
 
-## 🧩 One platform: Radar → SOC Triage (v1.0.0)
+## 🧩 One platform: Radar → SOC Triage (v1.1.0)
 
 This is the **detection & visualization** half of a two-part security
 platform. [**AI SOC Triage**](https://github.com/shakeddadon6-ui/ai-soc-triage-agent)
@@ -32,6 +32,11 @@ the exact JSON format it ingests:
   connection evidence plus the explainable risk score. In live (non-demo)
   mode the UI asks for confirmation before putting real connection details
   in a URL.
+- **STIX 2.1 export** for threat-intelligence tooling (MISP / OpenCTI /
+  TAXII): `GET /api/export/stix` or `stix_export.py` emits an
+  indicator + observed-data + relationship bundle per suspicious
+  connection, with deterministic IDs (re-exports deduplicate downstream)
+  and the same no-PID/no-home/no-token guarantee.
 
 ```mermaid
 flowchart LR
@@ -53,7 +58,7 @@ flowchart LR
 | Role | Detect & visualize | Triage, correlate, contain |
 | Live demo | <https://3d-cyber-radar.vercel.app> | <https://ai-soc-triage-agent.vercel.app> |
 | One-command run | `docker compose up --build` → :8000 | `docker compose up --build` → :8501 |
-| Version | 1.0.0 ([CHANGELOG](CHANGELOG.md)) | 1.0.0 |
+| Version | 1.1.0 ([CHANGELOG](CHANGELOG.md)) | 1.1.0 |
 
 ### 🐳 Run with Docker (one command, safe demo by default)
 

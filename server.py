@@ -21,6 +21,7 @@ except ImportError:  # python-dotenv is optional at runtime
 from demo_data import get_demo_telemetry
 from risk import ALERT_THRESHOLD, enrich, evaluate_alerts
 from soc_export import export_soc_events
+from stix_export import export_stix_bundle
 
 
 def is_demo_mode() -> bool:
@@ -301,6 +302,18 @@ def export_soc():
         "demo": bool(telemetry.get("demo")),
         "events": export_soc_events(telemetry.get("connections", [])),
     }
+
+
+@app.get("/api/export/stix")
+def export_stix():
+    """Suspicious connections as a STIX 2.1 bundle (MISP/OpenCTI/TAXII-ready).
+
+    Same evidence as /api/export/soc, in the threat-intelligence interchange
+    format: indicator + observed-data + relationship per connection, with
+    deterministic IDs and no PIDs, home coordinates, or tokens.
+    """
+    telemetry = get_live_telemetry()
+    return export_stix_bundle(telemetry.get("connections", []))
 
 
 @app.post("/api/kill/{pid}", dependencies=[Depends(require_admin_token)])

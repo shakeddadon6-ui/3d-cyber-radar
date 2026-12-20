@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-20
+
+### Added
+- **STIX 2.1 export** (`stix_export.py`, `GET /api/export/stix`): indicator
+  + observed-data + relationship bundle per suspicious connection for
+  MISP/OpenCTI/TAXII ingestion, deterministic IDs, no PID/home/tokens.
+
 ## [1.0.0] - 2026-12-20
 
 First packaged platform release, together with
