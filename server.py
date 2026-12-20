@@ -18,6 +18,17 @@ try:
 except ImportError:  # python-dotenv is optional at runtime
     pass
 
+from demo_data import get_demo_telemetry
+
+
+def is_demo_mode() -> bool:
+    """Synthetic public demo: no host sockets, no CTI/GeoIP fetches, no home
+    location, process termination disabled. Enable with RADAR_DEMO_MODE=1."""
+    return os.environ.get("RADAR_DEMO_MODE", "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+
+
 app = FastAPI(title="3D Live Cyber-Attack & Network Radar")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -67,6 +78,11 @@ def require_admin_token(
     If no token is configured, the endpoint is disabled (503) rather
     than left open.
     """
+    if is_demo_mode():
+        raise HTTPException(
+            status_code=403,
+            detail="Process termination is disabled in demo mode.",
+        )
     configured = os.environ.get("RADAR_ADMIN_TOKEN") or ""
     if not configured:
         raise HTTPException(
@@ -94,6 +110,8 @@ CTI_FEEDS = [
 
 def refresh_threat_intel() -> None:
     """Fetches real-world malicious C2/Botnet IP feeds into an O(1) lookup set."""
+    if is_demo_mode():
+        return  # demo mode is fully offline / synthetic
     global THREAT_INTEL_IPS, LAST_CTI_REFRESH
     loaded_ips: Set[str] = set()
 
@@ -119,8 +137,10 @@ def refresh_threat_intel() -> None:
         LAST_CTI_REFRESH = time.time()
 
 
-# Load CTI feeds in background on startup so server boots immediately
-threading.Thread(target=refresh_threat_intel, daemon=True).start()
+# Load CTI feeds in background on startup so server boots immediately.
+# Skipped in demo mode (synthetic data only, no outbound fetches).
+if not is_demo_mode():
+    threading.Thread(target=refresh_threat_intel, daemon=True).start()
 
 
 def is_public_ip(ip_str: str) -> bool:
@@ -183,6 +203,8 @@ def serve_dashboard():
 
 @app.get("/api/telemetry")
 def get_live_telemetry():
+    if is_demo_mode():
+        return get_demo_telemetry()
     # Refresh CTI feeds every 30 minutes
     if time.time() - LAST_CTI_REFRESH > 1800 and LAST_CTI_REFRESH > 0:
         threading.Thread(target=refresh_threat_intel, daemon=True).start()
@@ -249,6 +271,7 @@ def get_live_telemetry():
 
     return {
         "timestamp": int(time.time()),
+        "demo": False,
         "home": get_home_coords(),
         "cti_loaded": len(THREAT_INTEL_IPS),
         "total_active": len(connections_list),
@@ -259,6 +282,8 @@ def get_live_telemetry():
 @app.post("/api/kill/{pid}", dependencies=[Depends(require_admin_token)])
 def terminate_process(pid: int):
     """Terminates a user-space process by PID for active host containment."""
+    if is_demo_mode():
+        raise HTTPException(status_code=403, detail="Process termination is disabled in demo mode.")
     if pid <= 4 or pid == os.getpid():
         raise HTTPException(status_code=403, detail="Cannot terminate core OS kernel/system processes.")
 
