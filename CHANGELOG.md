@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Mobile layout**: smart alerts now have a close button (one toast at a
+  time on phones, Escape dismisses), the timeline bar wraps so
+  **Back to Live** stays reachable, and the HUD header/controls fit narrow
+  screens instead of clipping.
+- **Active Links** (and Countries / High-Risk / country list) now count
+  only layer-visible connections.
+- **Empty globe**: pinned globe.gl/three-globe CDN versions, guarded globe
+  creation so a CDN failure shows a fallback instead of killing the page,
+  graticules/atmosphere/solid tint keep the sphere visible while the earth
+  texture loads or if it fails, invalid coordinates are filtered, and the
+  globe resizes with the viewport.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added
