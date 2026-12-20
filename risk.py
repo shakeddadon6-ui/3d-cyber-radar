@@ -22,7 +22,10 @@ def score_connection(conn: dict, cti_match: bool = False) -> dict:
     the caller (live blocklist lookup, or the demo's simulated match flag in
     the reason text) so this module never touches the network.
     """
-    port = int(conn.get("port") or 0)
+    try:
+        port = int(conn.get("port") or 0)
+    except (TypeError, ValueError):
+        port = 0  # malformed port (e.g. "abc") scores as unknown, never crashes
     status = str(conn.get("status") or "").upper()
     reason = str(conn.get("reason") or "")
     if "CTI Blocklist" in reason:
@@ -61,7 +64,7 @@ def score_connection(conn: dict, cti_match: bool = False) -> dict:
 
 
 def enrich(conn: dict, cti_match: bool = False) -> dict:
-    """Copy of `conn` with score/risk_score/risk_factors attached."""
+    """Copy of `conn` with score/risk/risk_factors attached."""
     result = score_connection(conn, cti_match=cti_match)
     out = dict(conn)
     out["score"] = result["score"]

@@ -81,6 +81,11 @@ class SmartAlertTests(unittest.TestCase):
         self.assertIn("app", text)
         self.assertIn("cti blocklist match", text)
 
+    def test_malformed_port_scores_as_unknown_not_crash(self):
+        for bad_port in ("abc", None, "", object()):
+            result = score_connection({"port": bad_port, "status": "ESTABLISHED"})
+            self.assertEqual(result["score"], 5)  # baseline only
+
     def test_demo_alerts_only_for_high_scores(self):
         data = get_demo_telemetry(now=1_700_000_000)
         for alert in data["alerts"]:
