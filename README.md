@@ -19,6 +19,11 @@ Real-time host network socket telemetry, live Cyber Threat Intelligence (CTI) co
 - **Live Cyber Threat Intelligence (CTI):** Automatically ingests and caches active C2/Botnet IP blocklists from **abuse.ch Feodo Tracker** and **CINS Army**, evaluating every active connection in $O(1)$ time alongside port-anomaly heuristics.
 - **Active Host Containment (`POST /api/kill/{pid}`):** Built-in process containment control allowing analysts to terminate suspicious user-space processes directly from the dashboard (with kernel/system process protection). This endpoint requires an admin token (see Configuration) and is disabled when no token is configured.
 - **3D Interactive Globe HUD:** WebGL-rendered globe displaying live animated arcs from the host node to remote endpoints worldwide, complete with hover telemetry cards and a Red-Team DDoS/Threat Surge simulation mode.
+- **Timeline & Event Replay:** Every telemetry snapshot is recorded; scrub the timeline slider or press Replay to re-watch events unfold on the globe, then jump back to Live (recording continues during replay).
+- **Map Layers & Legend:** Toggle Threats (HIGH/MEDIUM), Legitimate (LOW), and an aggregated Source-Countries layer with per-country counts and a color legend.
+- **Explainable Risk Score (`risk.py`):** Each process/connection gets a 0–100 score built from named, additive factors (CTI match, high-risk port, SYN_SENT pattern, untrusted provider, …) shown in the table and arc tooltips — no black box.
+- **Smart Alerts:** When a connection's score crosses the alert threshold (60/100), a plain-language alert explains what crossed and why; it fires once per crossing, not on every poll.
+- **Ops Wall Mode:** One click turns the radar into a full-screen dark wall display — big stats, live clock, prominent alerts, auto-rotation.
 
 ## 📸 Live Views
 
