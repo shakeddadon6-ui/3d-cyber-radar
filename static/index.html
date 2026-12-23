@@ -14,6 +14,7 @@
   <meta name="twitter:title" content="3D Cyber Radar — Live Demo" />
   <meta name="twitter:description" content="Global threat telemetry and explained risk scores in an interactive 3D cyber radar demo." />
   <meta name="twitter:image" content="https://raw.githubusercontent.com/shakeddadon6-ui/3d-cyber-radar/main/screenshots/live_telemetry.png" />
+  <!-- TODO (SRI): Generate the exact SHA-384 via https://srihash.org/ for this URL and add integrity="sha384-..." crossorigin="anonymous" -->
   <script src="https://unpkg.com/globe.gl@2.46.2/dist/globe.gl.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -433,6 +434,63 @@
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
+    function safeRisk(risk) {
+      return (risk === 'HIGH' || risk === 'MEDIUM' || risk === 'LOW') ? risk : 'LOW';
+    }
+
+    function safeScore(score) {
+      return Math.max(0, Math.min(100, Number(score) || 0));
+    }
+
+    function buildArcLabel(d) {
+      const accent = d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff';
+      const box = document.createElement('div');
+      box.style.cssText = `background:rgba(8,13,24,0.92);border:1px solid ${accent};padding:8px 10px;border-radius:6px;font-family:Consolas,monospace;font-size:12px;color:#f8fafc;`;
+      const title = document.createElement('strong');
+      title.style.color = accent;
+      title.textContent = String(d.process ?? '');
+      box.appendChild(title);
+      box.appendChild(document.createElement('br'));
+      box.appendChild(document.createTextNode(`IP: ${d.ip ?? ''}:${d.port ?? ''}`));
+      box.appendChild(document.createElement('br'));
+      box.appendChild(document.createTextNode(`Location: ${d.city ?? ''}, ${d.country ?? ''}`));
+      box.appendChild(document.createElement('br'));
+      box.appendChild(document.createTextNode(`Intel: ${d.reason ?? ''}`));
+      box.appendChild(document.createElement('br'));
+      box.appendChild(document.createTextNode('Risk score: '));
+      const scoreEl = document.createElement('strong');
+      scoreEl.textContent = `${d.score ?? '?'}/100`;
+      box.appendChild(scoreEl);
+      box.appendChild(document.createTextNode(` — ${d.why || ''}`));
+      return box;
+    }
+
+    function buildPointLabel(d) {
+      const wrap = document.createElement('span');
+      const bold = document.createElement('b');
+      if (d.isHome) {
+        bold.textContent = `${demoMode ? 'DEMO NODE' : 'HOST NODE'}: ${homeNode.city}, ${homeNode.country}`;
+        wrap.appendChild(bold);
+      } else if (d.isCountry) {
+        bold.textContent = String(d.country ?? '');
+        wrap.appendChild(bold);
+        wrap.appendChild(document.createTextNode(`: ${d.count} connection(s), ${d.high} high-risk`));
+      } else {
+        bold.textContent = `${d.city ?? ''}, ${d.country ?? ''}`;
+        wrap.appendChild(bold);
+        wrap.appendChild(document.createTextNode(` (${d.ip ?? ''})`));
+      }
+      return wrap;
+    }
+
+    function setTimelineStatus(dotClass, dotText, message) {
+      const label = document.getElementById('timelineLabel');
+      const dot = document.createElement('span');
+      dot.className = dotClass;
+      dot.textContent = dotText;
+      label.replaceChildren(dot, document.createTextNode(message));
+    }
+
     // Client-side synthetic fallback: used on static hosting (no /api), so the
     // public demo works with zero backend. Mirrors demo_data.py; all IPs are
     // RFC 5737 documentation addresses and containment is disabled.
@@ -487,23 +545,11 @@
       .arcDashGap(0.2)
       .arcDashAnimateTime(d => d.risk === 'HIGH' ? 900 : 1800)
       .arcStroke(d => d.risk === 'HIGH' ? 0.95 : 0.45)
-      .arcLabel(d => `
-        <div style="background:rgba(8,13,24,0.92);border:1px solid ${d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'};padding:8px 10px;border-radius:6px;font-family:Consolas,monospace;font-size:12px;color:#f8fafc;">
-          <strong style="color:${d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'}">${esc(d.process)}</strong><br/>
-          IP: ${esc(d.ip)}:${esc(d.port)}<br/>
-          Location: ${esc(d.city)}, ${esc(d.country)}<br/>
-          Intel: ${esc(d.reason)}<br/>
-          Risk score: <strong>${esc(d.score ?? '?')}/100</strong> — ${esc(d.why || '')}
-        </div>
-      `)
+      .arcLabel(buildArcLabel)
       .pointColor(d => d.isHome ? '#00ff88' : (d.isCountry ? '#fbbf24' : (d.risk === 'HIGH' ? '#ff3b5c' : (d.risk === 'MEDIUM' ? '#fbbf24' : '#00f0ff'))))
       .pointAltitude(d => d.isHome ? 0.08 : (d.isCountry ? 0.06 : 0.03))
       .pointRadius(d => d.isHome ? 0.7 : (d.isCountry ? Math.min(1.4, 0.45 + d.count * 0.22) : 0.38))
-      .pointLabel(d => d.isHome
-        ? `<b>${demoMode ? 'DEMO NODE' : 'HOST NODE'}: ${esc(homeNode.city)}, ${esc(homeNode.country)}</b>`
-        : (d.isCountry
-          ? `<b>${esc(d.country)}</b>: ${esc(d.count)} connection(s), ${esc(d.high)} high-risk`
-          : `<b>${esc(d.city)}, ${esc(d.country)}</b> (${esc(d.ip)})`))
+      .pointLabel(buildPointLabel)
       .ringColor(d => d.isCountry ? '#fbbf24' : (d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'))
       .ringMaxRadius(d => d.risk === 'HIGH' ? 5.5 : 2.5)
       .ringPropagationSpeed(2.5)
@@ -581,6 +627,93 @@
       }
     }
 
+    function buildConnectionRow(c, idx) {
+      const risk = safeRisk(c.risk);
+      const score = safeScore(c.score);
+      const factors = Array.isArray(c.risk_factors) ? c.risk_factors : [];
+      const topFactors = factors.filter(f => f.points > 0)
+        .sort((a, b) => b.points - a.points).slice(0, 2)
+        .map(f => `${f.label} +${f.points}`).join(' · ') || 'no risk factors';
+
+      const tr = document.createElement('tr');
+
+      const tdProc = document.createElement('td');
+      const procStrong = document.createElement('strong');
+      procStrong.textContent = String(c.process ?? '');
+      const pidSpan = document.createElement('span');
+      pidSpan.style.color = '#64748b';
+      pidSpan.textContent = `(${demoMode ? 'SIM' : (c.pid || 'SIM')})`;
+      tdProc.append(procStrong, document.createTextNode(' '), pidSpan);
+
+      const tdIp = document.createElement('td');
+      tdIp.textContent = String(c.ip ?? '');
+
+      const tdPort = document.createElement('td');
+      tdPort.textContent = String(c.port ?? '');
+
+      const tdLoc = document.createElement('td');
+      tdLoc.textContent = `${c.city ?? ''}, ${c.country ?? ''}`;
+
+      const tdOrg = document.createElement('td');
+      tdOrg.textContent = String(c.org ?? '');
+
+      const tdReason = document.createElement('td');
+      tdReason.textContent = String(c.reason ?? '');
+
+      const tdRisk = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = `badge badge-${risk}`;
+      badge.textContent = risk;
+      tdRisk.appendChild(badge);
+
+      const tdScore = document.createElement('td');
+      tdScore.title = factors.map(f => `${f.label} +${f.points}: ${f.detail}`).join('\n');
+      const scoreBar = document.createElement('span');
+      scoreBar.className = 'score-bar';
+      const scoreFill = document.createElement('span');
+      scoreFill.className = 'score-fill';
+      scoreFill.style.display = 'block';
+      scoreFill.style.width = `${score}%`;
+      scoreFill.style.background = risk === 'HIGH' ? '#ff3b5c' : (risk === 'MEDIUM' ? '#fbbf24' : '#34d399');
+      scoreBar.appendChild(scoreFill);
+      const scoreStrong = document.createElement('strong');
+      scoreStrong.textContent = String(score);
+      const factorsLine = document.createElement('div');
+      factorsLine.className = 'factors-line';
+      factorsLine.textContent = topFactors;
+      tdScore.append(scoreBar, scoreStrong, document.createTextNode('/100'), factorsLine);
+
+      const tdAction = document.createElement('td');
+      const pidNum = Number(c.pid);
+      if (!demoMode && Number.isFinite(pidNum) && pidNum > 4) {
+        const killBtn = document.createElement('button');
+        killBtn.type = 'button';
+        killBtn.className = 'kill-btn';
+        killBtn.dataset.pid = String(pidNum);
+        killBtn.dataset.proc = String(c.process ?? '');
+        killBtn.textContent = 'Kill PID';
+        tdAction.appendChild(killBtn);
+      } else {
+        const statusSpan = document.createElement('span');
+        statusSpan.style.cssText = 'color:#64748b;font-size:10px;';
+        statusSpan.textContent = demoMode ? 'Demo — disabled' : 'Protected';
+        tdAction.appendChild(statusSpan);
+      }
+      if (score >= ALERT_THRESHOLD) {
+        tdAction.appendChild(document.createTextNode(' '));
+        const socBtn = document.createElement('button');
+        socBtn.type = 'button';
+        socBtn.className = 'kill-btn soc-btn';
+        socBtn.dataset.soc = String(idx);
+        socBtn.title = 'Export this event to AI SOC Triage';
+        socBtn.textContent = '→ SOC';
+        tdAction.appendChild(socBtn);
+      }
+
+      tr.append(tdProc, tdIp, tdPort, tdLoc, tdOrg, tdReason, tdRisk, tdScore, tdAction);
+      return tr;
+    }
+
     function renderTelemetry(data, fromReplay = false) {
         demoMode = !!data.demo;
         document.body.classList.toggle('demo-mode', demoMode);
@@ -634,7 +767,8 @@
           country: c.country,
           reason: c.reason,
           score: c.score,
-          why: c.risk_factors.filter(f => f.points > 0)
+          why: (Array.isArray(c.risk_factors) ? c.risk_factors : [])
+            .filter(f => f.points > 0)
             .sort((a, b) => b.points - a.points).slice(0, 2)
             .map(f => `${f.label} +${f.points}`).join(', ')
         }));
@@ -658,29 +792,7 @@
 
         visibleConns = visible;
         const tbody = document.getElementById('connTable');
-        tbody.innerHTML = visible.map((c, idx) => `
-          <tr>
-            <td><strong>${esc(c.process)}</strong> <span style="color:#64748b">(${demoMode ? 'SIM' : esc(c.pid || 'SIM')})</span></td>
-            <td>${esc(c.ip)}</td>
-            <td>${esc(c.port)}</td>
-            <td>${esc(c.city)}, ${esc(c.country)}</td>
-            <td>${esc(c.org)}</td>
-            <td>${esc(c.reason)}</td>
-            <td><span class="badge badge-${esc(c.risk)}">${esc(c.risk)}</span></td>
-            <td title="${esc(c.risk_factors.map(f => `${f.label} +${f.points}: ${f.detail}`).join('\n'))}">
-              <span class="score-bar"><span class="score-fill" style="display:block;width:${c.score}%;background:${c.risk === 'HIGH' ? '#ff3b5c' : (c.risk === 'MEDIUM' ? '#fbbf24' : '#34d399')}"></span></span><strong>${c.score}</strong>/100
-              <div class="factors-line">${esc(c.risk_factors.filter(f => f.points > 0).sort((a, b) => b.points - a.points).slice(0, 2).map(f => `${f.label} +${f.points}`).join(' · ') || 'no risk factors')}</div>
-            </td>
-            <td>
-              ${(!demoMode && c.pid > 4)
-                ? `<button class="kill-btn" data-pid="${Number(c.pid)}" data-proc="${esc(c.process)}">Kill PID</button>`
-                : `<span style="color:#64748b;font-size:10px;">${demoMode ? 'Demo — disabled' : 'Protected'}</span>`}
-              ${(c.score >= ALERT_THRESHOLD)
-                ? `<button class="kill-btn soc-btn" data-soc="${idx}" title="Export this event to AI SOC Triage">→ SOC</button>`
-                : ''}
-            </td>
-          </tr>
-        `).join('');
+        tbody.replaceChildren(...visible.map((c, idx) => buildConnectionRow(c, idx)));
     }
 
     document.getElementById('connTable').addEventListener('click', (e) => {
@@ -735,7 +847,7 @@
         'Live mode: this opens the public SOC demo with this connection\'s ' +
         'details in the URL. Continue only if that is OK.')) return;
       const url = SOC_DEMO_URL + '/?radar_event=' + encodeSocEvent(socEvent(target));
-      window.open(url, '_blank', 'noopener');
+      window.open(url, '_blank', 'noopener,noreferrer');
     }
     function exportSocJson() {
       const events = visibleConns.filter(c => c.score >= ALERT_THRESHOLD)
@@ -769,10 +881,20 @@
       const el = document.getElementById('countryList');
       el.style.display = layers.countries ? 'block' : 'none';
       if (!layers.countries) return;
-      const counts = {};
-      conns.forEach(c => { counts[c.country] = (counts[c.country] || 0) + 1; });
-      el.innerHTML = Object.entries(counts).sort((a, b) => b[1] - a[1])
-        .map(([name, n]) => `${esc(name)}: <strong>${n}</strong>`).join('<br/>');
+      const counts = Object.create(null);
+      conns.forEach(c => {
+        const name = String(c.country ?? 'Unknown');
+        counts[name] = (counts[name] || 0) + 1;
+      });
+      const frag = document.createDocumentFragment();
+      Object.entries(counts).sort((a, b) => b[1] - a[1]).forEach(([name, n], idx) => {
+        if (idx > 0) frag.appendChild(document.createElement('br'));
+        frag.appendChild(document.createTextNode(`${name}: `));
+        const strong = document.createElement('strong');
+        strong.textContent = String(n);
+        frag.appendChild(strong);
+      });
+      el.replaceChildren(frag);
     }
 
     function toggleLayer(name, on) {
@@ -787,29 +909,34 @@
         const was = prevScores.get(key);
         prevScores.set(key, c.score);
         if (c.score >= ALERT_THRESHOLD && (was === undefined || was < ALERT_THRESHOLD)) {
-          const why = c.risk_factors.filter(f => f.points > 0)
+          const why = (Array.isArray(c.risk_factors) ? c.risk_factors : [])
+            .filter(f => f.points > 0)
             .sort((a, b) => b.points - a.points).slice(0, 2)
             .map(f => f.label.toLowerCase()).join(' and ');
-          showAlert(`<strong>⚠ SMART ALERT — score ${c.score}/100</strong><br/>` +
-            `${esc(c.process)} talking to ${esc(c.city)}, ${esc(c.country)} crossed the ` +
-            `alert threshold (${ALERT_THRESHOLD}) because of ${esc(why)}. ` +
-            `Worth a look before trusting it.`);
+          showAlert(
+            `⚠ SMART ALERT — score ${c.score}/100`,
+            `${c.process} talking to ${c.city}, ${c.country} crossed the ` +
+            `alert threshold (${ALERT_THRESHOLD}) because of ${why}. ` +
+            `Worth a look before trusting it.`
+          );
         }
       }
     }
 
-    function showAlert(html) {
+    function showAlert(heading, detail) {
       const box = document.getElementById('alerts');
       const toast = document.createElement('div');
       toast.className = 'alert-toast';
       toast.setAttribute('role', 'alert');
       const body = document.createElement('div');
-      body.innerHTML = html;
+      const titleEl = document.createElement('strong');
+      titleEl.textContent = heading;
+      body.append(titleEl, document.createElement('br'), document.createTextNode(detail));
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'alert-close';
       close.setAttribute('aria-label', 'Dismiss alert');
-      close.innerHTML = '&times;';
+      close.textContent = '\u00d7';
       close.addEventListener('click', () => toast.remove());
       toast.append(body, close);
       box.appendChild(toast);
@@ -832,8 +959,7 @@
       slider.max = Math.max(0, history.length - 1);
       if (replayIndex < 0) {
         slider.value = slider.max;
-        document.getElementById('timelineLabel').innerHTML =
-          `<span class="live-dot">● LIVE</span> ${history.length} event snapshot(s) recorded`;
+        setTimelineStatus('live-dot', '● LIVE', ` ${history.length} event snapshot(s) recorded`);
       }
     }
 
@@ -842,9 +968,11 @@
       replayIndex = Number(value);
       const snap = history[replayIndex];
       if (!snap) return;
-      document.getElementById('timelineLabel').innerHTML =
-        `<span class="replay-dot">◉ REPLAY</span> ${fmtTime(snap.t)} — ` +
-        `${snap.data.connections.length} connections (snapshot ${replayIndex + 1}/${history.length})`;
+      setTimelineStatus(
+        'replay-dot',
+        '◉ REPLAY',
+        ` ${fmtTime(snap.t)} — ${snap.data.connections.length} connections (snapshot ${replayIndex + 1}/${history.length})`
+      );
       renderTelemetry(snap.data, true);
     }
 
@@ -852,14 +980,16 @@
       if (replayTimer) { stopReplay(); return; }
       if (!history.length) return;
       replayIndex = 0;
-      document.getElementById('btnReplay').innerHTML = '&#10073;&#10073; Pause';
+      document.getElementById('btnReplay').textContent = '\u275A\u275A Pause';
       const step = () => {
         if (replayIndex >= history.length) { goLive(); return; }
         document.getElementById('timelineSlider').value = replayIndex;
         const snap = history[replayIndex];
-        document.getElementById('timelineLabel').innerHTML =
-          `<span class="replay-dot">◉ REPLAY</span> ${fmtTime(snap.t)} — ` +
-          `${snap.data.connections.length} connections (snapshot ${replayIndex + 1}/${history.length})`;
+        setTimelineStatus(
+          'replay-dot',
+          '◉ REPLAY',
+          ` ${fmtTime(snap.t)} — ${snap.data.connections.length} connections (snapshot ${replayIndex + 1}/${history.length})`
+        );
         renderTelemetry(snap.data, true);
         replayIndex += 1;
       };
@@ -870,7 +1000,7 @@
     function stopReplay() {
       if (replayTimer) clearInterval(replayTimer);
       replayTimer = null;
-      document.getElementById('btnReplay').innerHTML = '&#9654; Replay';
+      document.getElementById('btnReplay').textContent = '\u25B6 Replay';
     }
 
     function goLive() {
