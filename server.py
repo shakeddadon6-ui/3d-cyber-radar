@@ -1,4 +1,5 @@
 import ipaddress
+import logging
 import os
 import random
 import secrets
@@ -22,6 +23,8 @@ from demo_data import get_demo_telemetry
 from risk import ALERT_THRESHOLD, enrich, evaluate_alerts
 from soc_export import export_soc_events
 from stix_export import export_stix_bundle
+
+logger = logging.getLogger(__name__)
 
 
 def is_demo_mode() -> bool:
@@ -105,6 +108,9 @@ def require_admin_token(
     if not supplied or not secrets.compare_digest(supplied, configured):
         raise HTTPException(status_code=401, detail="Missing or invalid admin token.")
 
+
+_STATE_LOCK = threading.Lock()
+_CTI_REFRESH_RUNNING = False
 GEO_CACHE: Dict[str, dict] = {}
 _PREV_SCORES: Dict[str, int] = {}  # for smart threshold-crossing alerts
 THREAT_INTEL_IPS: Set[str] = set()
@@ -119,37 +125,56 @@ CTI_FEEDS = [
 
 def refresh_threat_intel() -> None:
     """Fetches real-world malicious C2/Botnet IP feeds into an O(1) lookup set."""
+    global THREAT_INTEL_IPS, LAST_CTI_REFRESH, _CTI_REFRESH_RUNNING
     if is_demo_mode():
+        with _STATE_LOCK:
+            _CTI_REFRESH_RUNNING = False
         return  # demo mode is fully offline / synthetic
-    global THREAT_INTEL_IPS, LAST_CTI_REFRESH
-    loaded_ips: Set[str] = set()
 
-    for url in CTI_FEEDS:
-        try:
-            resp = requests.get(url, timeout=4.0)
-            if resp.status_code == 200:
-                for line in resp.text.splitlines():
-                    line = line.strip()
-                    if not line or line.startswith("#"):
-                        continue
-                    ip_candidate = line.split()[0]
-                    try:
-                        ipaddress.ip_address(ip_candidate)
-                        loaded_ips.add(ip_candidate)
-                    except ValueError:
-                        continue
-        except Exception:
-            continue
+    try:
+        loaded_ips: Set[str] = set()
+        for url in CTI_FEEDS:
+            try:
+                resp = requests.get(url, timeout=4.0)
+                if resp.status_code == 200:
+                    for line in resp.text.splitlines():
+                        line = line.strip()
+                        if not line or line.startswith("#"):
+                            continue
+                        ip_candidate = line.split()[0]
+                        try:
+                            ipaddress.ip_address(ip_candidate)
+                            loaded_ips.add(ip_candidate)
+                        except ValueError:
+                            continue
+                else:
+                    logger.warning("CTI feed %s returned HTTP %s", url, resp.status_code)
+            except Exception as exc:
+                logger.warning("Failed to fetch CTI feed %s: %s", url, exc)
+                continue
 
-    if loaded_ips:
-        THREAT_INTEL_IPS = loaded_ips
-        LAST_CTI_REFRESH = time.time()
+        if loaded_ips:
+            with _STATE_LOCK:
+                THREAT_INTEL_IPS = loaded_ips
+                LAST_CTI_REFRESH = time.time()
+    finally:
+        with _STATE_LOCK:
+            _CTI_REFRESH_RUNNING = False
+
+
+def _start_cti_refresh() -> None:
+    global _CTI_REFRESH_RUNNING
+    with _STATE_LOCK:
+        if _CTI_REFRESH_RUNNING:
+            return
+        _CTI_REFRESH_RUNNING = True
+    threading.Thread(target=refresh_threat_intel, daemon=True).start()
 
 
 # Load CTI feeds in background on startup so server boots immediately.
 # Skipped in demo mode (synthetic data only, no outbound fetches).
 if not is_demo_mode():
-    threading.Thread(target=refresh_threat_intel, daemon=True).start()
+    _start_cti_refresh()
 
 
 def is_public_ip(ip_str: str) -> bool:
@@ -161,8 +186,9 @@ def is_public_ip(ip_str: str) -> bool:
 
 
 def resolve_geoip(ip_str: str) -> dict:
-    if ip_str in GEO_CACHE:
-        return GEO_CACHE[ip_str]
+    with _STATE_LOCK:
+        if ip_str in GEO_CACHE:
+            return GEO_CACHE[ip_str]
 
     try:
         resp = requests.get(
@@ -178,11 +204,12 @@ def resolve_geoip(ip_str: str) -> dict:
                 "lon": float(data.get("lon", 0.0)),
                 "org": data.get("org") or data.get("isp") or "Unknown Provider",
             }
-            if len(GEO_CACHE) < 5000:
-                GEO_CACHE[ip_str] = info
+            with _STATE_LOCK:
+                if len(GEO_CACHE) < 5000:
+                    GEO_CACHE[ip_str] = info
             return info
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("GeoIP lookup failed for %s: %s", ip_str, exc)
 
     fallback = {
         "country": "Global Backbone",
@@ -191,8 +218,9 @@ def resolve_geoip(ip_str: str) -> dict:
         "lon": round(random.uniform(-110.0, 130.0), 4),
         "org": "External Autonomous System",
     }
-    if len(GEO_CACHE) < 5000:
-        GEO_CACHE[ip_str] = fallback
+    with _STATE_LOCK:
+        if len(GEO_CACHE) < 5000:
+            GEO_CACHE[ip_str] = fallback
     return fallback
 
 
@@ -214,16 +242,22 @@ def serve_dashboard():
 def get_live_telemetry():
     if is_demo_mode():
         return get_demo_telemetry()
+
+    with _STATE_LOCK:
+        last_refresh = LAST_CTI_REFRESH
+        cti_snapshot = THREAT_INTEL_IPS
+
     # Refresh CTI feeds every 30 minutes
-    if time.time() - LAST_CTI_REFRESH > 1800 and LAST_CTI_REFRESH > 0:
-        threading.Thread(target=refresh_threat_intel, daemon=True).start()
+    if time.time() - last_refresh > 1800 and last_refresh > 0:
+        _start_cti_refresh()
 
     connections_list: List[dict] = []
     seen_pairs = set()
 
     try:
         net_conns = psutil.net_connections(kind="inet")
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to inspect network connections: %s", exc)
         net_conns = []
 
     for conn in net_conns:
@@ -244,7 +278,7 @@ def get_live_telemetry():
         geo = resolve_geoip(remote_ip)
         proc_name = get_process_name(conn.pid)
 
-        cti_match = remote_ip in THREAT_INTEL_IPS
+        cti_match = remote_ip in cti_snapshot
         if cti_match:
             reason = "CTI Blocklist Match (C2/Botnet)"
         elif remote_port in SUSPICIOUS_PORTS:
@@ -276,12 +310,13 @@ def get_live_telemetry():
             break
 
     global _PREV_SCORES
-    alerts, _PREV_SCORES = evaluate_alerts(_PREV_SCORES, connections_list)
+    with _STATE_LOCK:
+        alerts, _PREV_SCORES = evaluate_alerts(_PREV_SCORES, connections_list)
     return {
         "timestamp": int(time.time()),
         "demo": False,
         "home": get_home_coords(),
-        "cti_loaded": len(THREAT_INTEL_IPS),
+        "cti_loaded": len(cti_snapshot),
         "total_active": len(connections_list),
         "alert_threshold": ALERT_THRESHOLD,
         "alerts": alerts,
@@ -330,6 +365,6 @@ def terminate_process(pid: int):
         proc.terminate()
         return {"status": "terminated", "pid": pid, "process": name}
     except psutil.NoSuchProcess:
-        raise HTTPException(status_code=404, detail="Process already exited.")
+        raise HTTPException(status_code=404, detail="Process already exited.") from None
     except psutil.AccessDenied:
-        raise HTTPException(status_code=403, detail="Access denied (elevated privileges required).")
+        raise HTTPException(status_code=403, detail="Access denied (elevated privileges required).") from None
