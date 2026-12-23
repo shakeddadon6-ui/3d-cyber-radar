@@ -11,8 +11,6 @@ permissions:
 jobs:
   test-and-lint:
     runs-on: ubuntu-latest
-    env:
-      RADAR_DEMO_MODE: "1"
     steps:
       - uses: actions/checkout@v4
 
