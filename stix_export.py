@@ -5,11 +5,16 @@ speaks (MISP, OpenCTI, Sentinel TAXII feeds). This module maps each scored
 radar connection onto:
 
 - an ``indicator`` (STIX pattern for the remote IPv4 + port),
-- an ``observed-data`` wrapping ``ipv4-addr`` / ``network-traffic`` SCOs,
-- a ``relationship`` (``based-on``) linking the two.
+- ``ipv4-addr`` / ``network-traffic`` SCOs as top-level bundle objects,
+  referenced from an ``observed-data`` via ``object_refs`` (STIX 2.1
+  removed the 2.0 ``objects`` dictionary inside observed-data),
+- a ``relationship`` (``based-on``) linking the indicator to the
+  observed-data.
 
 IDs are deterministic (uuid5 over the evidence), so re-exporting the same
 connection yields the same bundle — diffable and deduplicable downstream.
+The bundle ID hashes the IDs of the objects it contains, so two different
+exports never collide just because they hold the same number of objects.
 Privacy/security: no PID, no home coordinates, no tokens; strings capped
 and stripped of control characters. Pure and offline.
 """
@@ -35,6 +40,13 @@ def _id(kind: str, seed: str) -> str:
     return f"{kind}--{uuid.uuid5(_NAMESPACE, seed)}"
 
 
+def _safe_int(value, default=0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _valid_ip(value) -> str | None:
     try:
         return str(ipaddress.IPv4Address(_clean(value, 45)))
@@ -48,8 +60,8 @@ def connection_to_stix_objects(conn: dict, timestamp: str | None = None) -> list
     ip = _valid_ip(scored.get("ip"))
     if ip is None:
         return []
-    port = max(0, min(65535, int(scored.get("port") or 0)))
-    score = max(0, min(100, int(scored.get("score") or 0)))
+    port = max(0, min(65535, _safe_int(scored.get("port"))))
+    score = max(0, min(100, _safe_int(scored.get("score"))))
     process = _clean(scored.get("process"), 60, "unknown-process")
     reason = _clean(scored.get("reason"), 120, "High risk score")
     ts = timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -57,6 +69,8 @@ def connection_to_stix_objects(conn: dict, timestamp: str | None = None) -> list
 
     indicator_id = _id("indicator", seed)
     observed_id = _id("observed-data", seed)
+    ipv4_id = _id("ipv4-addr", seed)
+    traffic_id = _id("network-traffic", seed)
     return [
         {
             "type": "indicator",
@@ -74,6 +88,20 @@ def connection_to_stix_objects(conn: dict, timestamp: str | None = None) -> list
             "labels": ["3d-cyber-radar", _SAFE.sub("-", reason.lower())[:48]],
         },
         {
+            "type": "ipv4-addr",
+            "spec_version": "2.1",
+            "id": ipv4_id,
+            "value": ip,
+        },
+        {
+            "type": "network-traffic",
+            "spec_version": "2.1",
+            "id": traffic_id,
+            "dst_ref": ipv4_id,
+            "dst_port": port,
+            "protocols": ["tcp"],
+        },
+        {
             "type": "observed-data",
             "spec_version": "2.1",
             "id": observed_id,
@@ -82,16 +110,7 @@ def connection_to_stix_objects(conn: dict, timestamp: str | None = None) -> list
             "first_observed": ts,
             "last_observed": ts,
             "number_observed": 1,
-            "objects": {
-                "0": {"type": "ipv4-addr", "value": ip},
-                "1": {
-                    "type": "network-traffic",
-                    "dst_ref": "0",
-                    "dst_port": port,
-                    "protocols": ["tcp"],
-                    "extensions": {"socket-ext": {"is_listening": False}},
-                },
-            },
+            "object_refs": [ipv4_id, traffic_id],
         },
         {
             "type": "relationship",
@@ -112,7 +131,8 @@ def export_stix_bundle(connections, min_score: int = ALERT_THRESHOLD,
     objects: list[dict] = []
     for conn in connections or []:
         scored = conn if isinstance(conn.get("score"), (int, float)) else enrich(conn)
-        if int(scored.get("score") or 0) >= min_score:
+        if _safe_int(scored.get("score")) >= min_score:
             objects.extend(connection_to_stix_objects(scored, timestamp=timestamp))
-    return {"type": "bundle", "id": _id("bundle", f"radar-{len(objects)}"),
+    bundle_seed = ",".join(sorted(o["id"] for o in objects)) or "radar-empty"
+    return {"type": "bundle", "id": _id("bundle", bundle_seed),
             "objects": objects}
