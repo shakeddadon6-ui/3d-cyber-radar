@@ -41,9 +41,11 @@ def _id(kind: str, seed: str) -> str:
 
 
 def _safe_int(value, default=0) -> int:
+    if isinstance(value, bool):
+        return default
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -56,7 +58,17 @@ def _valid_ip(value) -> str | None:
 
 def connection_to_stix_objects(conn: dict, timestamp: str | None = None) -> list[dict]:
     """STIX objects for one scored connection; [] if the IP is not valid IPv4."""
-    scored = conn if isinstance(conn.get("score"), (int, float)) else enrich(conn)
+    if not isinstance(conn, dict):
+        return []
+    
+    score_val = conn.get("score")
+    if isinstance(score_val, bool):
+        scored = dict(conn, score=0)
+    elif isinstance(score_val, (int, float)):
+        scored = conn
+    else:
+        scored = enrich(conn)
+
     ip = _valid_ip(scored.get("ip"))
     if ip is None:
         return []
@@ -128,11 +140,24 @@ def connection_to_stix_objects(conn: dict, timestamp: str | None = None) -> list
 def export_stix_bundle(connections, min_score: int = ALERT_THRESHOLD,
                        timestamp: str | None = None) -> dict:
     """A STIX 2.1 bundle of every connection at/above ``min_score``."""
-    objects: list[dict] = []
+    objects_map: dict[str, dict] = {}
     for conn in connections or []:
-        scored = conn if isinstance(conn.get("score"), (int, float)) else enrich(conn)
+        if not isinstance(conn, dict):
+            continue
+        
+        score_val = conn.get("score")
+        if isinstance(score_val, bool):
+            scored = dict(conn, score=0)
+        elif isinstance(score_val, (int, float)):
+            scored = conn
+        else:
+            scored = enrich(conn)
+
         if _safe_int(scored.get("score")) >= min_score:
-            objects.extend(connection_to_stix_objects(scored, timestamp=timestamp))
-    bundle_seed = ",".join(sorted(o["id"] for o in objects)) or "radar-empty"
+            for obj in connection_to_stix_objects(scored, timestamp=timestamp):
+                objects_map[obj["id"]] = obj
+    
+    objects = list(objects_map.values())
+    bundle_seed = ",".join(sorted(objects_map.keys())) or "radar-empty"
     return {"type": "bundle", "id": _id("bundle", bundle_seed),
             "objects": objects}
