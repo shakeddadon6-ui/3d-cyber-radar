@@ -230,6 +230,7 @@ def resolve_geoip(ip_str: str) -> dict:
                 "lat": float(data.get("lat", 0.0)),
                 "lon": float(data.get("lon", 0.0)),
                 "org": data.get("org") or data.get("isp") or "Unknown Provider",
+                "source": "ip-api",
             }
             with _STATE_LOCK:
                 if len(GEO_CACHE) < 5000:
@@ -244,6 +245,7 @@ def resolve_geoip(ip_str: str) -> dict:
         "lat": round(random.uniform(-35.0, 55.0), 4),
         "lon": round(random.uniform(-110.0, 130.0), 4),
         "org": "External Autonomous System",
+        "source": "fallback",
     }
     with _STATE_LOCK:
         if len(GEO_CACHE) < 5000:
