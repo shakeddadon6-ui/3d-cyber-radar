@@ -52,6 +52,9 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api/") else "no-cache"
+    response.headers["Content-Security-Policy-Report-Only"] = (
+        "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self'; img-src 'self' https://unpkg.com data: blob:; connect-src 'self' https://unpkg.com; worker-src blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    )
     return response
 
 
