@@ -86,7 +86,10 @@ class PlatformPackagingTests(unittest.TestCase):
         self.assertIn("read_only: true", compose)
 
     def test_frontend_handoff_buttons(self):
-        html = (ROOT / "static/index.html").read_text(encoding="utf-8")
+        html = "\n".join(
+            (ROOT / "static" / name).read_text(encoding="utf-8")
+            for name in ("index.html", "app.css", "app.js")
+        )
         for marker in ("Send top threat to SOC Triage", "Export SOC JSON",
                        "sendToSoc", "exportSocJson", "radar_event",
                        "https://ai-soc-triage-agent.vercel.app"):
