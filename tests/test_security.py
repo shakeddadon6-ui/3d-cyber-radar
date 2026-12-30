@@ -173,8 +173,11 @@ class TestHelpers(unittest.TestCase):
 class FrontendSecurityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        html_path = Path(__file__).resolve().parent.parent / "static" / "index.html"
-        cls.html = html_path.read_text(encoding="utf-8")
+        static_dir = Path(__file__).resolve().parent.parent / "static"
+        cls.html = "\n".join(
+            (static_dir / name).read_text(encoding="utf-8")
+            for name in ("index.html", "app.css", "app.js")
+        )
 
     def test_kill_clears_token_on_401_and_503(self):
         self.assertIn("res.status === 401 || res.status === 503", self.html)

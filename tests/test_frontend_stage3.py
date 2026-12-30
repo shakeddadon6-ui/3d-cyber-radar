@@ -4,7 +4,10 @@ score, smart alerts, ops wall. Static checks (no browser in CI)."""
 import unittest
 from pathlib import Path
 
-HTML = Path("static/index.html").read_text(encoding="utf-8")
+HTML = "\n".join(
+    Path(p).read_text(encoding="utf-8")
+    for p in ("static/index.html", "static/app.css", "static/app.js")
+)
 
 
 class Stage3FrontendTests(unittest.TestCase):

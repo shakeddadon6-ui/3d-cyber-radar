@@ -9,13 +9,17 @@ empty/black globe when the CDN or its texture fails.
 import unittest
 from pathlib import Path
 
-HTML = Path("static/index.html").read_text(encoding="utf-8")
-MOBILE = HTML.split("@media (max-width: 720px)", 1)[1].split("</style>", 1)[0]
+CSS = Path("static/app.css").read_text(encoding="utf-8")
+HTML = "\n".join(
+    Path(p).read_text(encoding="utf-8")
+    for p in ("static/index.html", "static/app.css", "static/app.js")
+)
+MOBILE = CSS.split("@media (max-width: 720px)", 1)[1]
 
 
 class MobileLayoutTests(unittest.TestCase):
     def test_mobile_media_query_exists(self):
-        self.assertIn("@media (max-width: 720px)", HTML)
+        self.assertEqual(CSS.count("@media (max-width: 720px)"), 1)
 
     def test_header_not_clipped_on_mobile(self):
         # Panels flow with the page on phones instead of fixed overlays.

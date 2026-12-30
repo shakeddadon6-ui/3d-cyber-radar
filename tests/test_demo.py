@@ -83,7 +83,10 @@ class DemoKillDisabledTests(unittest.TestCase):
 
 class DemoFrontendTests(unittest.TestCase):
     def test_frontend_has_no_hardcoded_home_location(self):
-        html = Path("static/index.html").read_text(encoding="utf-8")
+        html = "\n".join(
+            Path(p).read_text(encoding="utf-8")
+            for p in ("static/index.html", "static/app.css", "static/app.js")
+        )
         self.assertNotIn("Rishon", html)
         self.assertIn("demoTelemetry", html)          # static-hosting fallback
         self.assertIn("Demo — disabled", html)        # kill hidden in demo
