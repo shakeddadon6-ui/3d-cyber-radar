@@ -46,19 +46,19 @@ class AdminTokenTests(unittest.TestCase):
     def test_non_ascii_token_rejected_with_401(self):
         with mock.patch.dict(os.environ, {"RADAR_ADMIN_TOKEN": "s3cret-test"}, clear=True):
             for kwargs in (
-                {"x_admin_token": "???"},
-                {"authorization": "Bearer ???"},
+                {"x_admin_token": "\u05e1\u05d5\u05d3"},
+                {"authorization": "Bearer \u05e1\u05d5\u05d3"},
             ):
                 with self.assertRaises(HTTPException) as ctx:
                     server.require_admin_token(**kwargs)
                 self.assertEqual(ctx.exception.status_code, 401)
                 self.assertEqual(ctx.exception.headers, {"WWW-Authenticate": "Bearer"})
 
-        with mock.patch.dict(os.environ, {"RADAR_ADMIN_TOKEN": "???"}, clear=True):
+        with mock.patch.dict(os.environ, {"RADAR_ADMIN_TOKEN": "\u05e1\u05d5\u05d3"}, clear=True):
             with self.assertRaises(HTTPException) as ctx:
                 server.require_admin_token(x_admin_token="wrong")
             self.assertEqual(ctx.exception.status_code, 401)
-            server.require_admin_token(x_admin_token="???")
+            server.require_admin_token(x_admin_token="\u05e1\u05d5\u05d3")
 
     def test_correct_token_accepted_via_header_and_bearer(self):
         with mock.patch.dict(os.environ, {"RADAR_ADMIN_TOKEN": "s3cret-test"}):
