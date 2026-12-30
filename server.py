@@ -1,5 +1,6 @@
 import ipaddress
 import logging
+import math
 import os
 import random
 import secrets
@@ -54,11 +55,15 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-def _env_float(name: str, default: float) -> float:
-    try:
-        return float(os.environ.get(name, "") or default)
-    except ValueError:
+def _env_float(name: str, default: float) -> Optional[float]:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
         return default
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
 
 
 def get_home_coords() -> dict:
@@ -67,9 +72,13 @@ def get_home_coords() -> dict:
     Defaults are intentionally neutral (0, 0) so no personal location is
     baked into the source code.
     """
+    lat = _env_float("RADAR_HOME_LAT", 0.0)
+    lon = _env_float("RADAR_HOME_LON", 0.0)
+    if lat is None or lon is None or not (-90.0 <= lat <= 90.0) or not (-180.0 <= lon <= 180.0):
+        lat, lon = 0.0, 0.0
     return {
-        "lat": _env_float("RADAR_HOME_LAT", 0.0),
-        "lon": _env_float("RADAR_HOME_LON", 0.0),
+        "lat": lat,
+        "lon": lon,
         "city": os.environ.get("RADAR_HOME_CITY") or "Home",
         "country": os.environ.get("RADAR_HOME_COUNTRY") or "Unknown",
     }
@@ -95,7 +104,7 @@ def require_admin_token(
             detail="Process termination is disabled in demo mode.",
         )
     configured = os.environ.get("RADAR_ADMIN_TOKEN") or ""
-    if not configured:
+    if not configured.strip():
         raise HTTPException(
             status_code=503,
             detail="Process termination is disabled: RADAR_ADMIN_TOKEN is not configured.",
@@ -105,8 +114,14 @@ def require_admin_token(
         authorization = None
     if not supplied and authorization and authorization.lower().startswith("bearer "):
         supplied = authorization[7:].strip()
-    if not supplied or not secrets.compare_digest(supplied, configured):
-        raise HTTPException(status_code=401, detail="Missing or invalid admin token.")
+    if not supplied or not secrets.compare_digest(
+        supplied.encode("utf-8"), configured.encode("utf-8")
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid admin token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 
 _STATE_LOCK = threading.Lock()
@@ -180,7 +195,19 @@ if not is_demo_mode():
 def is_public_ip(ip_str: str) -> bool:
     try:
         ip_obj = ipaddress.ip_address(ip_str)
-        return not (ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_multicast or ip_obj.is_reserved)
+        if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+            ip_obj = ip_obj.ipv4_mapped
+        return bool(
+            ip_obj.is_global
+            and not (
+                ip_obj.is_private
+                or ip_obj.is_loopback
+                or ip_obj.is_multicast
+                or ip_obj.is_reserved
+                or ip_obj.is_link_local
+                or ip_obj.is_unspecified
+            )
+        )
     except ValueError:
         return False
 

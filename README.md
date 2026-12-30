@@ -165,7 +165,7 @@ Copy `.env.example` to `.env` (never commit `.env`) or set the variables in your
 
 | Variable | Purpose |
 |---|---|
-| `RADAR_ADMIN_TOKEN` | **Required to enable `POST /api/kill/{pid}`.** Generate a long random value, e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Requests must send it as an `X-Admin-Token` header (or `Authorization: Bearer <token>`); missing/invalid tokens get `401`, and if the variable is unset the endpoint is disabled (`503`) rather than left open. The rest of the dashboard works without it. |
+| `RADAR_ADMIN_TOKEN` | **Required to enable `POST /api/kill/{pid}`.** Generate a long random value, e.g. `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Requests must send it as an `X-Admin-Token` header (or `Authorization: Bearer <token>`); missing/invalid tokens get `401`, and if the variable is unset or blank the endpoint is disabled (`503`) rather than left open. The rest of the dashboard works without it. |
 | `RADAR_HOME_LAT` / `RADAR_HOME_LON` | Host ("home") node coordinates on the globe. Default: neutral `0, 0`. |
 | `RADAR_HOME_CITY` / `RADAR_HOME_COUNTRY` | Host node label. Default: `Home` / `Unknown`. |
 | `RADAR_DEMO_MODE` | `1` = synthetic public demo (simulated traffic, neutral node, kill disabled, no outbound fetches). Defaults on when hosted on Vercel. |
