@@ -204,7 +204,7 @@ function toggleAttackSim() {
     setAutoRotate(false);
     focusRadar();
   }
-  fetchTelemetry();
+  fetchTelemetry().catch((err) => console.error('Telemetry refresh failed:', err));
 }
 
 async function killProcess(pid, procName) {
@@ -224,7 +224,7 @@ async function killProcess(pid, procName) {
     if (res.ok) {
       sessionStorage.setItem('radarAdminToken', token);
       alert(`Process ${data.process} (PID ${data.pid}) terminated.`);
-      fetchTelemetry();
+      fetchTelemetry().catch((err) => console.error('Telemetry refresh failed:', err));
     } else {
       if (res.status === 401 || res.status === 503) {
         sessionStorage.removeItem('radarAdminToken');
@@ -408,7 +408,9 @@ document.getElementById('connTable').addEventListener('click', (e) => {
   const socBtn = e.target.closest('.soc-btn');
   if (socBtn) { sendToSoc(visibleConns[Number(socBtn.dataset.soc)]); return; }
   const btn = e.target.closest('.kill-btn');
-  if (btn) killProcess(Number(btn.dataset.pid), btn.dataset.proc);
+  if (btn) {
+    killProcess(Number(btn.dataset.pid), btn.dataset.proc).catch((err) => console.error('Kill request failed:', err));
+  }
 });
 
 // ----- Radar -> SOC handoff -------------------------------------------
@@ -444,7 +446,10 @@ function encodeSocEvent(event) {
   const bytes = new TextEncoder().encode(JSON.stringify(event));
   let bin = '';
   bytes.forEach(b => { bin += String.fromCharCode(b); });
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_');
+  let end = b64.length;
+  while (end > 0 && b64[end - 1] === '=') end -= 1;
+  return b64.slice(0, end);
 }
 function topThreat() {
   return [...visibleConns].sort((a, b) => b.score - a.score)[0];
@@ -665,7 +670,7 @@ function recordOnly(data) {
   document.getElementById('timelineSlider').max = Math.max(0, history.length - 1);
 }
 
-fetchTelemetry();
+fetchTelemetry().catch((err) => console.error('Telemetry refresh failed:', err));
 setInterval(fetchTelemetry, 3500);
 
 // --- handlers wired from data-on* attributes (no inline JS, no eval) ---
