@@ -68,17 +68,17 @@ class SocExportTests(unittest.TestCase):
 
 class PlatformPackagingTests(unittest.TestCase):
     def test_version_changelog_readme_agree(self):
-        version = (ROOT / "VERSION").read_text().strip()
+        version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(version, "1.1.1")
-        self.assertIn(f"[{version}]", (ROOT / "CHANGELOG.md").read_text())
-        readme = (ROOT / "README.md").read_text()
+        self.assertIn(f"[{version}]", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for marker in ("```mermaid", "docker compose up --build",
                        "ai-soc-triage-agent.vercel.app", "radar_event"):
             self.assertIn(marker, readme)
 
     def test_docker_is_safe_demo_by_default(self):
-        dockerfile = (ROOT / "Dockerfile").read_text()
-        compose = (ROOT / "docker-compose.yml").read_text()
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("RADAR_DEMO_MODE=1", dockerfile)
         self.assertIn("USER appuser", dockerfile)
         self.assertNotIn("COPY .env", dockerfile)
@@ -86,7 +86,7 @@ class PlatformPackagingTests(unittest.TestCase):
         self.assertIn("read_only: true", compose)
 
     def test_frontend_handoff_buttons(self):
-        html = (ROOT / "static/index.html").read_text()
+        html = (ROOT / "static/index.html").read_text(encoding="utf-8")
         for marker in ("Send top threat to SOC Triage", "Export SOC JSON",
                        "sendToSoc", "exportSocJson", "radar_event",
                        "https://ai-soc-triage-agent.vercel.app"):
