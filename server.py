@@ -127,6 +127,8 @@ def require_admin_token(
 _STATE_LOCK = threading.Lock()
 _CTI_REFRESH_RUNNING = False
 GEO_CACHE: Dict[str, dict] = {}
+GEO_TTL_SECONDS = 24 * 60 * 60        # a successful lookup is reused for a day
+GEO_FALLBACK_TTL_SECONDS = 10 * 60    # a failed lookup is retried after ten minutes
 _PREV_SCORES: Dict[str, int] = {}  # for smart threshold-crossing alerts
 THREAT_INTEL_IPS: Set[str] = set()
 LAST_CTI_REFRESH: float = 0.0
@@ -212,31 +214,50 @@ def is_public_ip(ip_str: str) -> bool:
         return False
 
 
-def resolve_geoip(ip_str: str) -> dict:
+def _geo_cache_get(ip_str: str) -> Optional[dict]:
+    """Return a cached answer only while it is still fresh, and drop it otherwise."""
+    now = time.monotonic()
     with _STATE_LOCK:
-        if ip_str in GEO_CACHE:
-            return GEO_CACHE[ip_str]
+        entry = GEO_CACHE.get(ip_str)
+        if not entry:
+            return None
+        if entry.get("expires", 0.0) > now:
+            return entry["info"]
+        GEO_CACHE.pop(ip_str, None)
+        return None
+
+
+def _geo_cache_put(ip_str: str, info: dict, ttl_seconds: int) -> None:
+    with _STATE_LOCK:
+        if len(GEO_CACHE) < 5000:
+            GEO_CACHE[ip_str] = {"info": info, "expires": time.monotonic() + ttl_seconds}
+
+
+def resolve_geoip(ip_str: str) -> dict:
+    cached = _geo_cache_get(ip_str)
+    if cached is not None:
+        return cached
 
     try:
         resp = requests.get(
-            f"http://ip-api.com/json/{ip_str}?fields=status,country,city,lat,lon,isp,org",
+            f"https://ipwho.is/{ip_str}?fields=success,country,city,latitude,longitude,connection",
             timeout=2.5,
         )
         data = resp.json()
-        if data.get("status") == "success":
+        if data.get("success") is True:
+            conn = data.get("connection") if isinstance(data.get("connection"), dict) else {}
             info = {
                 "country": data.get("country", "Unknown"),
                 "city": data.get("city", "Unknown"),
-                "lat": float(data.get("lat", 0.0)),
-                "lon": float(data.get("lon", 0.0)),
-                "org": data.get("org") or data.get("isp") or "Unknown Provider",
-                "source": "ip-api",
+                "lat": float(data.get("latitude", 0.0)),
+                "lon": float(data.get("longitude", 0.0)),
+                "org": conn.get("org") or conn.get("isp") or "Unknown Provider",
+                "source": "ipwho.is",
             }
-            with _STATE_LOCK:
-                if len(GEO_CACHE) < 5000:
-                    GEO_CACHE[ip_str] = info
+            _geo_cache_put(ip_str, info, GEO_TTL_SECONDS)
             return info
     except Exception as exc:
+        # Never let a lookup failure block the run: log it once and fall through to the fallback.
         logger.warning("GeoIP lookup failed for %s: %s", ip_str, exc)
 
     fallback = {
@@ -247,9 +268,7 @@ def resolve_geoip(ip_str: str) -> dict:
         "org": "External Autonomous System",
         "source": "fallback",
     }
-    with _STATE_LOCK:
-        if len(GEO_CACHE) < 5000:
-            GEO_CACHE[ip_str] = fallback
+    _geo_cache_put(ip_str, fallback, GEO_FALLBACK_TTL_SECONDS)
     return fallback
 
 
