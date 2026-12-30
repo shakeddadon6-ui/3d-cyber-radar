@@ -602,24 +602,26 @@
     async function killProcess(pid, procName) {
       if (demoMode) { alert('Containment is disabled in the synthetic demo.'); return; }
       if (!confirm(`Terminate process "${procName}" (PID ${pid})?`)) return;
-      let token = sessionStorage.getItem('radarAdminToken') || '';
+      let token = (sessionStorage.getItem('radarAdminToken') || '').trim();
       if (!token) {
-        token = prompt('Enter the admin token (RADAR_ADMIN_TOKEN):') || '';
+        token = (prompt('Enter the admin token (RADAR_ADMIN_TOKEN):') || '').trim();
         if (!token) return;
-        sessionStorage.setItem('radarAdminToken', token);
       }
       try {
         const res = await fetch(`/api/kill/${pid}`, {
           method: 'POST',
           headers: { 'X-Admin-Token': token }
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (res.ok) {
+          sessionStorage.setItem('radarAdminToken', token);
           alert(`Process ${data.process} (PID ${data.pid}) terminated.`);
           fetchTelemetry();
         } else {
-          if (res.status === 401) sessionStorage.removeItem('radarAdminToken');
-          alert(`Action blocked: ${data.detail}`);
+          if (res.status === 401 || res.status === 503) {
+            sessionStorage.removeItem('radarAdminToken');
+          }
+          alert(`Action blocked: ${data.detail || `HTTP ${res.status}`}`);
         }
       } catch (err) {
         alert('Failed to reach containment API.');
