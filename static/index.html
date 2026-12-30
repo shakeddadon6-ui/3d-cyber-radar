@@ -19,29 +19,35 @@
 </head>
 <body>
 
-  <div class="demo-banner" id="demoBanner">🧪 SYNTHETIC DEMO — simulated traffic, neutral demo node, containment disabled</div>
+  <div class="top-hud">
+    <div class="demo-banner" id="demoBanner">🧪 SYNTHETIC DEMO — simulated traffic, neutral demo node, containment disabled</div>
 
-  <div class="hud-header">
-    <h1>3D Cyber-Attack & Network Radar</h1>
-    <p id="hudSubtitle">Real-Time Host Socket Telemetry, GeoIP & Live CTI Threat Feed</p>
-    <div class="stats-bar">
-      <div class="stat-box"><span>Active Links</span><strong id="statTotal">0</strong></div>
-      <div class="stat-box"><span>Countries</span><strong id="statCountries">0</strong></div>
-      <div class="stat-box cti"><span>CTI Blocklist IPs</span><strong id="statCti">0</strong></div>
-      <div class="stat-box danger"><span>High-Risk Alerts</span><strong id="statHigh">0</strong></div>
+    <div class="hud-top-row">
+      <div class="hud-header">
+        <h1>3D Cyber-Attack & Network Radar</h1>
+        <p id="hudSubtitle">Real-Time Host Socket Telemetry, GeoIP & Live CTI Threat Feed</p>
+        <div class="stats-bar">
+          <div class="stat-box"><span>Active Links</span><strong id="statTotal">0</strong></div>
+          <div class="stat-box"><span>Countries</span><strong id="statCountries">0</strong></div>
+          <div class="stat-box cti"><span>CTI Blocklist IPs</span><strong id="statCti">0</strong></div>
+          <div class="stat-box danger"><span>High-Risk Alerts</span><strong id="statHigh">0</strong></div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="controls">
+          <button data-onclick="focusRadar()">Focus Radar</button>
+          <button id="btnRotate" data-onclick="toggleRotation()">Auto-Rotate: ON</button>
+          <button id="btnSim" class="attack-btn" data-onclick="toggleAttackSim()">Simulate DDoS / Threat Surge</button>
+          <button id="btnOps" data-onclick="toggleOpsWall()">Ops Wall</button>
+          <button id="btnSoc" data-onclick="sendToSoc()">🛡️ Send top threat to SOC Triage ↗</button>
+          <button id="btnSocExport" data-onclick="exportSocJson()">⬇ Export SOC JSON</button>
+        </div>
+
+        <div id="opsClock">--:--:--</div>
+      </div>
     </div>
   </div>
-
-  <div class="controls">
-    <button data-onclick="focusRadar()">Focus Radar</button>
-    <button id="btnRotate" data-onclick="toggleRotation()">Auto-Rotate: ON</button>
-    <button id="btnSim" class="attack-btn" data-onclick="toggleAttackSim()">Simulate DDoS / Threat Surge</button>
-    <button id="btnOps" data-onclick="toggleOpsWall()">Ops Wall</button>
-    <button id="btnSoc" data-onclick="sendToSoc()">🛡️ Send top threat to SOC Triage ↗</button>
-    <button id="btnSocExport" data-onclick="exportSocJson()">⬇ Export SOC JSON</button>
-  </div>
-
-  <div id="opsClock">--:--:--</div>
   <div id="alerts" aria-live="polite"></div>
 
   <div class="layers-panel" id="layersPanel">
