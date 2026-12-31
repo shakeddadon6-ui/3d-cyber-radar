@@ -24,43 +24,62 @@ jobs:
   apply-to-agent-branch:
     runs-on: ubuntu-latest
     steps:
-      - name: Validate agent branch prefix
+      - name: Validate dispatch data
+        shell: bash
+        env:
+          BRANCH_NAME: ${{ inputs.branch }}
+          PR_TITLE: ${{ inputs.pr_title }}
         run: |
-          case "${{ inputs.branch }}" in
-            agent/*) ;;
-            *) echo "Refusing: branch must start with agent/"; exit 1 ;;
-          esac
+          set -euo pipefail
+          export LC_ALL=C
+          if [[ ! "$BRANCH_NAME" =~ ^agent/[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$ ]] ||
+             ! git check-ref-format "refs/heads/$BRANCH_NAME"; then
+            echo "Invalid agent branch" >&2
+            exit 1
+          fi
+          if [[ -n "$PR_TITLE" && ( "$PR_TITLE" =~ [[:cntrl:]] || ! "$PR_TITLE" =~ [^[:space:]] ) ]]; then
+            echo "Invalid draft title" >&2
+            exit 1
+          fi
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Prepare agent branch and apply patch
+        shell: bash
         env:
-          DOT_TOKEN: ${{ secrets.DOT_AGENT_PAT }}
+          BRANCH_NAME: ${{ inputs.branch }}
+          PATCH_B64: ${{ inputs.patch_base64 }}
+          GH_TOKEN: ${{ secrets.DOT_AGENT_PAT }}
         run: |
+          set -euo pipefail
           git config user.name "dot-agent-bridge"
           git config user.email "dot-bridge@users.noreply.github.com"
-          git checkout -B "${{ inputs.branch }}"
-          if [ -n "${{ inputs.patch_base64 }}" ]; then
-            echo "${{ inputs.patch_base64 }}" | base64 -d > /tmp/dot.patch
-            git apply --check /tmp/dot.patch
-            git apply /tmp/dot.patch
-            git add -A
-            git commit -m "chore(agent): apply patch on ${{ inputs.branch }}"
+          git switch --create "$BRANCH_NAME"
+          if [[ -n "$PATCH_B64" ]]; then
+            patch_file=$(mktemp "$RUNNER_TEMP/bridge.XXXXXXXX")
+            trap 'rm -f -- "$patch_file"' EXIT
+            printf '%s' "$PATCH_B64" | base64 --decode > "$patch_file"
+            git apply --index --check -- "$patch_file"
+            git apply --index -- "$patch_file"
+            git commit -m "chore(agent): apply patch on $BRANCH_NAME"
           fi
-          git remote set-url origin "https://x-access-token:${DOT_TOKEN}@github.com/${{ github.repository }}.git"
-          git push -u origin "${{ inputs.branch }}"
+          git -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' push \
+            -- "https://github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$BRANCH_NAME"
 
       - name: Open Draft PR if requested
         if: ${{ inputs.pr_title != '' }}
+        shell: bash
         env:
-          DOT_TOKEN: ${{ secrets.DOT_AGENT_PAT }}
+          BRANCH_NAME: ${{ inputs.branch }}
+          PR_TITLE: ${{ inputs.pr_title }}
+          GH_TOKEN: ${{ secrets.DOT_AGENT_PAT }}
         run: |
-          curl -sf -X POST \
-            -H "Authorization: Bearer ${DOT_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/pulls" \
-            -d "{\"title\":$(jq -Rn --arg t "${{ inputs.pr_title }}" '$t'),\"head\":\"${{ inputs.branch }}\",\"base\":\"main\",\"draft\":true}"
+          set -euo pipefail
+          jq -cn --arg title "$PR_TITLE" --arg head "$BRANCH_NAME" \
+            '{title: $title, head: $head, base: "main", draft: true}' |
+            gh api --hostname github.com --method POST "repos/$GITHUB_REPOSITORY/pulls" --input - --silent
