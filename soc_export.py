@@ -13,7 +13,9 @@ length-capped and stripped of control characters. Pure and offline.
 """
 
 import base64
+import ipaddress
 import json
+import math
 import re
 from datetime import datetime, timezone
 
@@ -24,14 +26,47 @@ _SAFE = re.compile(r"[^A-Za-z0-9_.:-]+")
 
 
 def _clean(value, limit=120, default=""):
-    text = str(value if value is not None else default)
+    if not isinstance(value, str):
+        return default
+    text = value
     text = "".join(ch for ch in text if ch.isprintable()).strip()
     return text[:limit] or default
 
 
+def _port(value):
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,5}", value.strip()):
+        value = int(value)
+    return value if type(value) is int and 0 < value <= 65535 else 0
+
+
+def _address(value):
+    address = value.strip() if isinstance(value, str) else ""
+    fallback = str(ipaddress.IPv4Address(0))
+    if len(address) > 45 or "%" in address:
+        return fallback
+    try:
+        return str(ipaddress.ip_address(address))
+    except ValueError:
+        return fallback
+
+
+def _scored(conn):
+    if not isinstance(conn, dict):
+        raise ValueError("expected a connection object")
+    row = dict(conn, port=_port(conn.get("port")))
+    for key in ("status", "reason", "org"):
+        if not isinstance(row.get(key), str):
+            row[key] = ""
+    score = row.get("score")
+    if type(score) is int or (isinstance(score, float) and math.isfinite(score)):
+        row["score"] = max(0, min(100, int(score)))
+        return row
+    return enrich(row)
+
+
 def _event_type(conn: dict) -> str:
     reason = str(conn.get("reason") or "").lower()
-    port = int(conn.get("port") or 0)
+    port = conn["port"]
     status = str(conn.get("status") or "").upper()
     if "cti" in reason or "c2" in reason or "botnet" in reason:
         return "RADAR_C2_CONNECTION"
@@ -44,17 +79,21 @@ def _event_type(conn: dict) -> str:
 
 def connection_to_soc_event(conn: dict, timestamp: str | None = None) -> dict:
     """Map one (scored or unscored) connection dict to a SOC event dict."""
-    scored = conn if isinstance(conn.get("score"), (int, float)) else enrich(conn)
-    score = max(0, min(100, int(scored.get("score") or 0)))
-    ip = _clean(scored.get("ip"), 45, "0.0.0.0")
-    port = int(scored.get("port") or 0)
+    return _to_event(_scored(conn), timestamp)
+
+
+def _to_event(scored, timestamp):
+    score = scored["score"]
+    ip = _address(scored.get("ip"))
+    port = scored["port"]
     process = _clean(scored.get("process"), 60, "unknown-process")
     status = _clean(scored.get("status"), 20, "ESTABLISHED")
     reason = _clean(scored.get("reason"), 120, "High risk score")
+    entries = scored.get("risk_factors")
     factors = ", ".join(
-        f"{_clean(f.get('label'), 40)} +{int(f.get('points') or 0)}"
-        for f in scored.get("risk_factors", [])
-        if isinstance(f, dict) and int(f.get("points") or 0) > 0
+        f"{_clean(f.get('label'), 40)} +{f['points']}"
+        for f in (entries if isinstance(entries, list) else [])
+        if isinstance(f, dict) and type(f.get("points")) is int and 0 < f["points"] <= 100
     )
     message = (
         f"3D Cyber Radar flagged {process} -> {ip}:{port} ({status}). "
@@ -83,9 +122,11 @@ def export_soc_events(connections, min_score: int = ALERT_THRESHOLD,
     """SOC events for every connection at/above ``min_score``, worst first."""
     events = []
     for conn in connections or []:
-        scored = conn if isinstance(conn.get("score"), (int, float)) else enrich(conn)
-        if int(scored.get("score") or 0) >= min_score:
-            events.append(connection_to_soc_event(scored, timestamp=timestamp))
+        if not isinstance(conn, dict):
+            continue
+        scored = _scored(conn)
+        if scored["score"] >= min_score:
+            events.append(_to_event(scored, timestamp))
     return sorted(events, key=lambda e: e["risk_score"], reverse=True)
 
 

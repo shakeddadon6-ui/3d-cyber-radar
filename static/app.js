@@ -4,6 +4,7 @@ let demoMode = false;
 let homeNode = { lat: 20.0, lon: 0.0, city: 'Demo Node', country: 'Synthetic' };
 
 const ALERT_THRESHOLD = 60;
+let visibleDemo = false;
 let visibleConns = []; // last rendered rows, for SOC export/handoff
 const layers = { threats: true, legit: true, countries: false };
 const history = [];           // timeline snapshots {t, data}
@@ -15,7 +16,11 @@ const prevScores = new Map(); // smart-alert crossing detection
 
 // Client mirror of risk.py so the static demo explains scores too.
 function scoreConnection(c) {
-  if (typeof c.score === 'number' && Array.isArray(c.risk_factors)) return c;
+  if (Number.isFinite(c.score) && Array.isArray(c.risk_factors)) {
+    const valid = c.risk_factors.filter(f => typeof f?.label === 'string' &&
+      Number.isInteger(f.points) && f.points >= 0 && f.points <= 100);
+    return { ...c, score: Math.trunc(safeScore(c.score)), risk_factors: valid };
+  }
   const SUSPICIOUS = [22, 23, 3389, 4444, 5555, 6667, 8080, 9001];
   const STANDARD = [53, 80, 123, 443, 993, 995, 587, 465];
   const factors = [{ label: 'Baseline', points: 5, detail: 'Any outbound connection starts at 5.' }];
@@ -399,9 +404,11 @@ function renderTelemetry(data, fromReplay = false) {
 
     if (world) world.arcsData(arcs).pointsData(points).ringsData(points);
 
-    visibleConns = visible;
     const tbody = document.getElementById('connTable');
     tbody.replaceChildren(...visible.map((c, idx) => buildConnectionRow(c, idx)));
+    // Keep consent tied to the last successfully rendered rows, even if a refresh fails.
+    visibleConns = visible;
+    visibleDemo = data.demo === true;
 }
 
 document.getElementById('connTable').addEventListener('click', (e) => {
@@ -423,22 +430,24 @@ function socEvent(c) {
     : [22, 23, 3389].includes(Number(c.port)) ? 'RADAR_REMOTE_ACCESS_CONNECTION'
     : String(c.status || '').toUpperCase() === 'SYN_SENT' ? 'RADAR_SCANNING_CONNECTION'
     : 'RADAR_HIGH_RISK_CONNECTION';
-  const factors = (c.risk_factors || []).filter(f => f.points > 0)
+  const score = Number.isFinite(c.score) ? Math.trunc(safeScore(c.score)) : 0;
+  const factors = (Array.isArray(c.risk_factors) ? c.risk_factors : [])
+    .filter(f => Number.isInteger(f?.points) && f.points > 0 && f.points <= 100)
     .map(f => `${f.label} +${f.points}`).join(', ');
   return {
     event_id: `RADAR-${c.ip}-${c.port}`.replace(/[^A-Za-z0-9_.:-]+/g, '-'),
     timestamp: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     source_ip: String(c.ip || '0.0.0.0'),
-    destination_host: demoMode ? 'demo-node' : 'radar-host',
+    destination_host: visibleDemo ? 'demo-node' : 'radar-host',
     user: 'radar-sensor',
     event_type: type,
     raw_message: (`3D Cyber Radar flagged ${c.process} -> ${c.ip}:${c.port} ` +
       `(${c.status || 'ESTABLISHED'}). Reason: ${reason}. ` +
-      `Radar risk score ${c.score}/100.` +
+      `Radar risk score ${score}/100.` +
       (factors ? ` Factors: ${factors}.` : '')).slice(0, 500),
     failed_attempts: 0,
-    abuse: c.score,
-    risk_score: c.score,
+    abuse: score,
+    risk_score: score,
     source: '3d-cyber-radar'
   };
 }
@@ -457,14 +466,14 @@ function topThreat() {
 function sendToSoc(conn) {
   const target = conn || topThreat();
   if (!target) { alert('No connections yet — wait for telemetry.'); return; }
-  if (!demoMode && !confirm(
+  if (!visibleDemo && !confirm(
     'Live mode: this opens the public SOC demo with this connection\'s ' +
     'details in the URL. Continue only if that is OK.')) return;
   const url = SOC_DEMO_URL + '/?radar_event=' + encodeSocEvent(socEvent(target));
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 function exportSocJson() {
-  const events = visibleConns.filter(c => c.score >= ALERT_THRESHOLD)
+  const events = visibleConns.filter(c => Number.isFinite(c.score) && c.score >= ALERT_THRESHOLD)
     .sort((a, b) => b.score - a.score).map(socEvent);
   if (!events.length) { alert('No connection is at/above the alert threshold yet.'); return; }
   const a = document.createElement('a');

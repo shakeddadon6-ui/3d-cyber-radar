@@ -31,7 +31,9 @@ the exact JSON format it ingests:
 - The export contains **no PID, no home coordinates, and no tokens** — only
   connection evidence plus the explainable risk score. In live (non-demo)
   mode the UI asks for confirmation before putting real connection details
-  in a URL.
+  in a URL. Base64url is reversible. The destination server and browser
+  history can retain the address, process name and other evidence. Use
+  **Export SOC JSON** to keep the transfer local and review it before sharing.
 - **STIX 2.1 export** for threat-intelligence tooling (MISP / OpenCTI /
   TAXII): `GET /api/export/stix` or `stix_export.py` emits an
   indicator + observed-data + relationship bundle per suspicious
