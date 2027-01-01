@@ -34,7 +34,10 @@ def _clean(value, limit=120, default=""):
 
 
 def _port(value):
-    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,5}", value.strip()):
+    if isinstance(value, str):
+        value = value.strip()
+        if not re.fullmatch(r"[0-9]{1,5}", value):
+            return 0
         value = int(value)
     return value if type(value) is int and 0 < value <= 65535 else 0
 

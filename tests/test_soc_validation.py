@@ -33,3 +33,12 @@ class ExportValidationTests(unittest.TestCase):
                 self.assertEqual(event["abuse"], 100)
                 self.assertEqual(event["event_id"], "RADAR-192.0.2.1-0")
                 self.assertNotIn("4242", event["raw_message"])
+
+    def test_port_whitespace_cannot_abort_batch(self):
+        alert = {"ip": "192.0.2.2", "port": 22, "score": 85}
+        for port in ("\x1c443", "443\x1f"):
+            with self.subTest(port=port):
+                low = {"ip": "192.0.2.1", "port": port, "score": 10}
+                events = export_soc_events([low, alert])
+                self.assertEqual([e["event_id"] for e in events], ["RADAR-192.0.2.2-22"])
+                self.assertEqual(connection_to_soc_event(low)["event_id"], "RADAR-192.0.2.1-443")
