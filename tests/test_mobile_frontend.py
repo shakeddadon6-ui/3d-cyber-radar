@@ -55,12 +55,12 @@ class SmartAlertTests(unittest.TestCase):
         self.assertIn("close.addEventListener('click', () => toast.remove())", HTML)
 
     def test_alert_stack_capped_on_mobile(self):
-        self.assertIn("window.innerWidth <= 720 ? 1 : 4", HTML)
+        self.assertIn("box.replaceChildren(toast)", HTML)
         # Retest bug: the toast covered the legend/globe. It is now a
         # compact in-flow sticky bar that auto-dismisses after 6s.
         self.assertIn("position: sticky; top: 8px;", MOBILE)
         self.assertIn("max-height: 104px", MOBILE)
-        self.assertIn("window.innerWidth <= 720 ? 6000 : 14000", HTML)
+        self.assertIn("window.innerWidth <= 720 ? 6000 : 8000", HTML)
 
     def test_escape_dismisses_alert(self):
         self.assertIn("e.key !== 'Escape'", HTML)

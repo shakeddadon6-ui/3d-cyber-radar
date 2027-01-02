@@ -79,7 +79,7 @@ class SmartAlertTests(unittest.TestCase):
         text = explain_alert(self._conn(90))
         self.assertIn("90/100", text)
         self.assertIn("app", text)
-        self.assertIn("cti blocklist match", text)
+        self.assertIn("IP on the threat intelligence blocklist", text)
 
     def test_malformed_port_scores_as_unknown_not_crash(self):
         for bad_port in ("abc", None, "", object()):
