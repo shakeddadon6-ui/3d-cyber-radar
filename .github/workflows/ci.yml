@@ -37,7 +37,7 @@ jobs:
           docker build -t 3d-cyber-radar:ci .
           docker run -d --name radar-ci -p 8000:8000 3d-cyber-radar:ci
           trap 'docker rm -f radar-ci >/dev/null 2>&1 || true' EXIT
-          for i in $(seq 1 15); do
+          for _ in $(seq 1 15); do
             if curl -sf http://127.0.0.1:8000/api/telemetry >/dev/null; then
               echo "Container responded on /api/telemetry"
               exit 0
