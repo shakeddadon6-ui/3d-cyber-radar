@@ -1,4 +1,4 @@
-fastapi==0.168.4
+fastapi==0.169.1
 uvicorn==0.57.0
 psutil==7.2.2
 requests==2.34.2
