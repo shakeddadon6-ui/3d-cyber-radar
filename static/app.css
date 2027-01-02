@@ -192,22 +192,24 @@ td { padding: 5px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.08); }
 #timelineLabel { min-width: 0; color: #e2e8f0; }
 .live-dot { color: #00ff88; font-weight: bold; }
 .replay-dot { color: #fbbf24; font-weight: bold; }
-#alerts { position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
-  z-index: 30; display: flex; flex-direction: column; gap: 8px;
-  width: min(560px, 92vw); pointer-events: none; }
+#alerts { position: absolute; top: calc(100% + 8px); left: 22px;
+  width: min(340px, 42vw); pointer-events: none; }
+#alerts:empty { display: none; }
 .alert-toast {
-  position: relative; pointer-events: auto;
-  background: rgba(69,10,20,0.94); border: 1px solid #ff3b5c;
-  border-radius: 10px; padding: 12px 52px 12px 16px; color: #fecdd3;
-  font-size: 13px; line-height: 1.5; box-shadow: 0 0 24px rgba(255,59,92,0.45);
+  position: relative; pointer-events: auto; overflow-wrap: anywhere;
+  background: rgba(17,24,39,0.96); border: 1px solid #783746;
+  border-left: 3px solid #ff526e; border-radius: 8px;
+  padding: 9px 50px 9px 12px; color: #e2e8f0;
+  font-size: 12px; line-height: 1.45;
 }
+.alert-toast > div { max-height: 6em; overflow-y: auto; }
 .alert-close {
   position: absolute; top: 6px; right: 6px; width: 38px; height: 38px;
   padding: 0; font-size: 20px; line-height: 1; border-radius: 8px;
   border-color: rgba(255,59,92,0.7); color: #fecdd3;
   background: rgba(69,10,20,0.6);
 }
-.alert-toast strong { color: #ff3b5c; letter-spacing: 0.6px; }
+.alert-toast strong { color: #ff8598; letter-spacing: 0.6px; }
 .score-bar { width: 64px; height: 7px; background: rgba(148,163,184,0.25);
   border-radius: 4px; overflow: hidden; display: inline-block;
   vertical-align: middle; margin-right: 6px; }
@@ -225,7 +227,7 @@ body.ops-wall .stat-box span { font-size: 13px; }
 body.ops-wall #opsClock { display: block; position: relative; top: auto;
   right: auto; font-size: 30px; color: #00f0ff;
   letter-spacing: 2px; }
-body.ops-wall #alerts { top: auto; bottom: 40px; width: min(760px, 94vw); }
+body.ops-wall #alerts { width: min(390px, 42vw); }
 body.ops-wall .alert-toast { font-size: 17px; }
 .demo-banner {
   display: none; position: relative; top: auto; left: auto; transform: none;
@@ -246,7 +248,9 @@ body.ops-wall .alert-toast { font-size: 17px; }
     padding: 8px 8px 12px;
   }
   #globeViz { position: fixed; inset: 0; z-index: 0; }
+  #globeFallback { position: relative; inset: auto; padding: 12px; }
   .top-hud, .hud-top-row, .hud-right { display: contents; }
+  .hud-header, .controls, .demo-banner { z-index: 10; }
   .demo-banner {
     position: relative; top: auto; left: auto; right: auto;
     transform: none; max-width: none; flex: none; margin: 0; align-self: stretch;
@@ -277,11 +281,10 @@ body.ops-wall .alert-toast { font-size: 17px; }
      content down instead of covering the legend/globe, is compact,
      one at a time, closable, and auto-dismisses after 6s. */
   #alerts {
-    position: sticky; top: 8px; left: auto; right: auto;
+    position: sticky; top: 8px; left: auto; z-index: 30;
     transform: none; width: auto; flex: none;
     max-height: none; overflow: visible;
   }
-  #alerts:empty { display: none; }
   .alert-toast {
     font-size: 11.5px; line-height: 1.4; padding: 8px 50px 8px 10px;
     max-height: 104px; overflow-y: auto;

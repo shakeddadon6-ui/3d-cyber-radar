@@ -25,7 +25,7 @@ function scoreConnection(c) {
   const STANDARD = [53, 80, 123, 443, 993, 995, 587, 465];
   const factors = [{ label: 'Baseline', points: 5, detail: 'Any outbound connection starts at 5.' }];
   if (String(c.reason || '').includes('CTI Blocklist'))
-    factors.push({ label: 'CTI blocklist match', points: 55, detail: 'Known C2/botnet blocklist.' });
+    factors.push({ label: 'IP on the threat intelligence blocklist', points: 55, detail: 'Known C2/botnet blocklist.' });
   if (SUSPICIOUS.includes(c.port))
     factors.push({ label: 'High-risk port', points: 50, detail: `Port ${c.port}: remote access / C2.` });
   else if (STANDARD.includes(c.port))
@@ -54,6 +54,10 @@ function safeScore(score) {
   return Math.max(0, Math.min(100, Number(score) || 0));
 }
 
+function displayReason(reason) {
+  return String(reason ?? '').replace('CTI Blocklist Match (C2/Botnet)', 'IP on the threat intelligence blocklist (C2/botnet)');
+}
+
 function buildArcLabel(d) {
   const accent = d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff';
   const box = document.createElement('div');
@@ -67,7 +71,7 @@ function buildArcLabel(d) {
   box.appendChild(document.createElement('br'));
   box.appendChild(document.createTextNode(`Location: ${d.city ?? ''}, ${d.country ?? ''}`));
   box.appendChild(document.createElement('br'));
-  box.appendChild(document.createTextNode(`Intel: ${d.reason ?? ''}`));
+  box.appendChild(document.createTextNode(`Intel: ${displayReason(d.reason)}`));
   box.appendChild(document.createElement('br'));
   box.appendChild(document.createTextNode('Risk score: '));
   const scoreEl = document.createElement('strong');
@@ -142,60 +146,17 @@ const SIMULATED_THREATS = [
 // Guarded: if the CDN script is blocked/offline the rest of the page
 // (telemetry, table, alerts) must still work instead of dying here.
 let world = null;
-try {
-  if (typeof Globe !== 'function') throw new Error('globe.gl not loaded');
-  world = Globe()(document.getElementById('globeViz'))
-  .globeImageUrl('https://unpkg.com/three-globe@2.45.7/example/img/earth-night.jpg')
-  .bumpImageUrl('https://unpkg.com/three-globe@2.45.7/example/img/earth-topology.png')
-  .backgroundImageUrl('https://unpkg.com/three-globe@2.45.7/example/img/night-sky.png')
-  .showGraticules(true)
-  .showAtmosphere(true)
-  .atmosphereColor('#38bdf8')
-  .atmosphereAltitude(0.18)
-  .arcColor(d => d.risk === 'HIGH' ? ['#ff3b5c', '#ff9900'] : (d.risk === 'MEDIUM' ? ['#fbbf24', '#f59e0b'] : ['#00f0ff', '#38bdf8']))
-  .arcDashLength(0.45)
-  .arcDashGap(0.2)
-  .arcDashAnimateTime(d => d.risk === 'HIGH' ? 900 : 1800)
-  .arcStroke(d => d.risk === 'HIGH' ? 0.95 : 0.45)
-  .arcLabel(buildArcLabel)
-  .pointColor(d => d.isHome ? '#00ff88' : (d.isCountry ? '#fbbf24' : (d.risk === 'HIGH' ? '#ff3b5c' : (d.risk === 'MEDIUM' ? '#fbbf24' : '#00f0ff'))))
-  .pointAltitude(d => d.isHome ? 0.08 : (d.isCountry ? 0.06 : 0.03))
-  .pointRadius(d => d.isHome ? 0.7 : (d.isCountry ? Math.min(1.4, 0.45 + d.count * 0.22) : 0.38))
-  .pointLabel(buildPointLabel)
-  .ringColor(d => d.isCountry ? '#fbbf24' : (d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'))
-  .ringMaxRadius(d => d.risk === 'HIGH' ? 5.5 : 2.5)
-  .ringPropagationSpeed(2.5)
-  .ringRepeatPeriod(900);
-  // Solid tint + graticules: the sphere stays visible even while/if the
-  // earth texture is slow or fails, instead of an empty black globe.
-  try { world.globeMaterial().color.set('#7fb2dd'); } catch (e) { /* older lib */ }
-  sizeGlobe();
-} catch (err) {
-  world = null;
-  document.getElementById('globeFallback').style.display = 'flex';
-}
-
 function sizeGlobe() {
   if (world) world.width(window.innerWidth).height(window.innerHeight);
 }
-window.addEventListener('resize', sizeGlobe);
-window.addEventListener('orientationchange', () => setTimeout(sizeGlobe, 250));
-
 function setAutoRotate(on) {
   autoRotate = on;
   if (world) world.controls().autoRotate = on;
   document.getElementById('btnRotate').innerText = `Auto-Rotate: ${on ? 'ON' : 'OFF'}`;
 }
-if (world) {
-  world.controls().autoRotate = true;
-  world.controls().autoRotateSpeed = 0.55;
-}
-
 function focusRadar() {
   if (world) world.pointOfView({ lat: homeNode.lat, lng: homeNode.lon, altitude: 1.95 }, 900);
 }
-
-setTimeout(focusRadar, 400);
 
 function toggleRotation() { setAutoRotate(!autoRotate); }
 
@@ -272,7 +233,7 @@ function buildConnectionRow(c, idx) {
   tdOrg.textContent = String(c.org ?? '');
 
   const tdReason = document.createElement('td');
-  tdReason.textContent = String(c.reason ?? '');
+  tdReason.textContent = displayReason(c.reason);
 
   const tdRisk = document.createElement('td');
   const badge = document.createElement('span');
@@ -411,15 +372,6 @@ function renderTelemetry(data, fromReplay = false) {
     visibleDemo = data.demo === true;
 }
 
-document.getElementById('connTable').addEventListener('click', (e) => {
-  const socBtn = e.target.closest('.soc-btn');
-  if (socBtn) { sendToSoc(visibleConns[Number(socBtn.dataset.soc)]); return; }
-  const btn = e.target.closest('.kill-btn');
-  if (btn) {
-    killProcess(Number(btn.dataset.pid), btn.dataset.proc).catch((err) => console.error('Kill request failed:', err));
-  }
-});
-
 // ----- Radar -> SOC handoff -------------------------------------------
 // Export a suspicious connection in the exact JSON format AI SOC Triage
 // ingests (mirrors soc_export.py). No PID, no home location, no tokens.
@@ -535,12 +487,10 @@ function checkSmartAlerts(conns) {
       const why = (Array.isArray(c.risk_factors) ? c.risk_factors : [])
         .filter(f => f.points > 0)
         .sort((a, b) => b.points - a.points).slice(0, 2)
-        .map(f => f.label.toLowerCase()).join(' and ');
+        .map(f => f.label).join(' · ');
       showAlert(
-        `⚠ SMART ALERT — score ${c.score}/100`,
-        `${c.process} talking to ${c.city}, ${c.country} crossed the ` +
-        `alert threshold (${ALERT_THRESHOLD}) because of ${why}. ` +
-        `Worth a look before trusting it.`
+        `SMART ALERT · ${c.score}/100`,
+        `${c.process} → ${c.ip}:${c.port} · ${why || 'Risk threshold reached'}`
       );
     }
   }
@@ -562,18 +512,10 @@ function showAlert(heading, detail) {
   close.textContent = '\u00d7';
   close.addEventListener('click', () => toast.remove());
   toast.append(body, close);
-  box.appendChild(toast);
-  // One toast at a time on phones: a stack must never cover the screen.
-  const maxToasts = window.innerWidth <= 720 ? 1 : 4;
-  while (box.children.length > maxToasts) box.removeChild(box.firstChild);
-  setTimeout(() => toast.remove(), window.innerWidth <= 720 ? 6000 : 14000);
+  // Keep only the latest alert. Older timers remove only their own toast.
+  box.replaceChildren(toast);
+  setTimeout(() => toast.remove(), window.innerWidth <= 720 ? 6000 : 8000);
 }
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  const box = document.getElementById('alerts');
-  if (box.lastChild) box.lastChild.remove();
-});
-
 // ----- Timeline & event replay on the globe -----
 function fmtTime(t) { return new Date(t).toLocaleTimeString([], { hour12: false }); }
 
@@ -645,17 +587,6 @@ function toggleOpsWall() {
     document.exitFullscreen().catch(() => {});
   }
 }
-document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && document.body.classList.contains('ops-wall')) {
-    document.body.classList.remove('ops-wall');
-    document.getElementById('btnOps').innerText = 'Ops Wall';
-  }
-});
-setInterval(() => {
-  document.getElementById('opsClock').innerText =
-    new Date().toLocaleTimeString([], { hour12: false });
-}, 1000);
-
 async function fetchTelemetry() {
   try {
     const res = await fetch('/api/telemetry');
@@ -679,29 +610,105 @@ function recordOnly(data) {
   document.getElementById('timelineSlider').max = Math.max(0, history.length - 1);
 }
 
-fetchTelemetry().catch((err) => console.error('Telemetry refresh failed:', err));
-setInterval(fetchTelemetry, 3500);
+function startDashboard() {
+  try {
+    if (typeof Globe !== 'function') throw new Error('globe.gl not loaded');
+    world = Globe()(document.getElementById('globeViz'))
+    .globeImageUrl('https://unpkg.com/three-globe@2.45.7/example/img/earth-night.jpg')
+    .bumpImageUrl('https://unpkg.com/three-globe@2.45.7/example/img/earth-topology.png')
+    .backgroundImageUrl('https://unpkg.com/three-globe@2.45.7/example/img/night-sky.png')
+    .showGraticules(true)
+    .showAtmosphere(true)
+    .atmosphereColor('#38bdf8')
+    .atmosphereAltitude(0.18)
+    .arcColor(d => d.risk === 'HIGH' ? ['#ff3b5c', '#ff9900'] : (d.risk === 'MEDIUM' ? ['#fbbf24', '#f59e0b'] : ['#00f0ff', '#38bdf8']))
+    .arcDashLength(0.45)
+    .arcDashGap(0.2)
+    .arcDashAnimateTime(d => d.risk === 'HIGH' ? 900 : 1800)
+    .arcStroke(d => d.risk === 'HIGH' ? 0.95 : 0.45)
+    .arcLabel(buildArcLabel)
+    .pointColor(d => d.isHome ? '#00ff88' : (d.isCountry ? '#fbbf24' : (d.risk === 'HIGH' ? '#ff3b5c' : (d.risk === 'MEDIUM' ? '#fbbf24' : '#00f0ff'))))
+    .pointAltitude(d => d.isHome ? 0.08 : (d.isCountry ? 0.06 : 0.03))
+    .pointRadius(d => d.isHome ? 0.7 : (d.isCountry ? Math.min(1.4, 0.45 + d.count * 0.22) : 0.38))
+    .pointLabel(buildPointLabel)
+    .ringColor(d => d.isCountry ? '#fbbf24' : (d.risk === 'HIGH' ? '#ff3b5c' : '#00f0ff'))
+    .ringMaxRadius(d => d.risk === 'HIGH' ? 5.5 : 2.5)
+    .ringPropagationSpeed(2.5)
+    .ringRepeatPeriod(900);
+    // Solid tint + graticules: the sphere stays visible even while/if the
+    // earth texture is slow or fails, instead of an empty black globe.
+    try { world.globeMaterial().color.set('#7fb2dd'); } catch (e) { /* older lib */ }
+    sizeGlobe();
+  } catch (err) {
+    world = null;
+    document.getElementById('globeFallback').style.display = 'flex';
+  }
 
-// --- handlers wired from data-on* attributes (no inline JS, no eval) ---
-(function () {
-  var table = {
-    "focusRadar()": function () { focusRadar() },
-    "toggleRotation()": function () { toggleRotation() },
-    "toggleAttackSim()": function () { toggleAttackSim() },
-    "toggleOpsWall()": function () { toggleOpsWall() },
-    "sendToSoc()": function () { sendToSoc() },
-    "exportSocJson()": function () { exportSocJson() },
-    "toggleLayer('threats', this.checked)": function () { toggleLayer('threats', this.checked) },
-    "toggleLayer('legit', this.checked)": function () { toggleLayer('legit', this.checked) },
-    "toggleLayer('countries', this.checked)": function () { toggleLayer('countries', this.checked) },
-    "toggleReplay()": function () { toggleReplay() },
-    "scrubTimeline(this.value)": function () { scrubTimeline(this.value) },
-    "goLive()": function () { goLive() },
-  };
-  ["click", "change", "input"].forEach(function (type) {
-    document.querySelectorAll("[data-on" + type + "]").forEach(function (el) {
-      var fn = table[el.getAttribute("data-on" + type)];
-      if (fn) { el.addEventListener(type, fn); }
-    });
+  window.addEventListener('resize', sizeGlobe);
+  window.addEventListener('orientationchange', () => setTimeout(sizeGlobe, 250));
+
+  if (world) {
+    world.controls().autoRotate = true;
+    world.controls().autoRotateSpeed = 0.55;
+  }
+
+  setTimeout(focusRadar, 400);
+
+  document.getElementById('connTable').addEventListener('click', (e) => {
+    const socBtn = e.target.closest('.soc-btn');
+    if (socBtn) { sendToSoc(visibleConns[Number(socBtn.dataset.soc)]); return; }
+    const btn = e.target.closest('.kill-btn');
+    if (btn) {
+      killProcess(Number(btn.dataset.pid), btn.dataset.proc).catch((err) => console.error('Kill request failed:', err));
+    }
   });
-})();
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const box = document.getElementById('alerts');
+    if (box.lastChild) box.lastChild.remove();
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && document.body.classList.contains('ops-wall')) {
+      document.body.classList.remove('ops-wall');
+      document.getElementById('btnOps').innerText = 'Ops Wall';
+    }
+  });
+  setInterval(() => {
+    document.getElementById('opsClock').innerText =
+      new Date().toLocaleTimeString([], { hour12: false });
+  }, 1000);
+
+  fetchTelemetry().catch((err) => console.error('Telemetry refresh failed:', err));
+  setInterval(fetchTelemetry, 3500);
+
+  // --- handlers wired from data-on* attributes (no inline JS, no eval) ---
+  (function () {
+    var table = {
+      "focusRadar()": function () { focusRadar() },
+      "toggleRotation()": function () { toggleRotation() },
+      "toggleAttackSim()": function () { toggleAttackSim() },
+      "toggleOpsWall()": function () { toggleOpsWall() },
+      "sendToSoc()": function () { sendToSoc() },
+      "exportSocJson()": function () { exportSocJson() },
+      "toggleLayer('threats', this.checked)": function () { toggleLayer('threats', this.checked) },
+      "toggleLayer('legit', this.checked)": function () { toggleLayer('legit', this.checked) },
+      "toggleLayer('countries', this.checked)": function () { toggleLayer('countries', this.checked) },
+      "toggleReplay()": function () { toggleReplay() },
+      "scrubTimeline(this.value)": function () { scrubTimeline(this.value) },
+      "goLive()": function () { goLive() },
+    };
+    ["click", "change", "input"].forEach(function (type) {
+      document.querySelectorAll("[data-on" + type + "]").forEach(function (el) {
+        var fn = table[el.getAttribute("data-on" + type)];
+        if (fn) { el.addEventListener(type, fn); }
+      });
+    });
+  })();
+}
+
+if (typeof document !== 'undefined') startDashboard();
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { renderTelemetry, sendToSoc, socEvent, scoreConnection, showAlert };
+}

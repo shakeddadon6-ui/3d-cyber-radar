@@ -34,7 +34,7 @@ def score_connection(conn: dict, cti_match: bool = False) -> dict:
     factors = [_factor("Baseline", 5, "Any outbound connection starts at 5.")]
     if cti_match:
         factors.append(_factor(
-            "CTI blocklist match", 55,
+            "IP on the threat intelligence blocklist", 55,
             "Remote address is on a known C2/botnet blocklist."))
     if port in SUSPICIOUS_PORTS:
         factors.append(_factor(
@@ -81,13 +81,13 @@ def explain_alert(conn: dict, threshold: int = ALERT_THRESHOLD) -> str:
     """One plain-language sentence: what crossed, and the top reasons."""
     top = sorted(conn.get("risk_factors", []),
                  key=lambda f: f["points"], reverse=True)
-    reasons = [f["label"].lower() for f in top if f["points"] > 0][:2]
+    reasons = [f["label"] for f in top if f["points"] > 0][:2]
     why = " and ".join(reasons) if reasons else "its risk factors"
     return (
         f"{conn.get('process', 'A process')} talking to "
         f"{conn.get('city', 'an unknown place')}, {conn.get('country', '')} "
         f"scored {conn.get('score', 0)}/100 (alert threshold {threshold}) "
-        f"because of {why}. Worth a look before trusting it."
+        f"— {why}."
     )
 
 

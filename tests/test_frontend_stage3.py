@@ -29,7 +29,7 @@ class Stage3FrontendTests(unittest.TestCase):
 
     def test_smart_alerts(self):
         for marker in ("SMART ALERT", "checkSmartAlerts", "ALERT_THRESHOLD",
-                       "crossed the"):
+                       "IP on the threat intelligence blocklist"):
             self.assertIn(marker, HTML)
 
     def test_ops_wall(self):

@@ -17,7 +17,7 @@ import ipaddress
 import json
 import math
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from risk import ALERT_THRESHOLD, enrich
 
@@ -106,7 +106,7 @@ def _to_event(scored, timestamp):
         message += f" Factors: {factors}."
     return {
         "event_id": _SAFE.sub("-", f"RADAR-{ip}-{port}"),
-        "timestamp": timestamp or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timestamp": timestamp or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source_ip": ip,
         # Neutral labels only: never leak the real hostname/home location.
         "destination_host": "demo-node" if not scored.get("pid") else "radar-host",
